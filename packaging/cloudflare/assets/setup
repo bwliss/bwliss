@@ -31,7 +31,18 @@ main() {
     download "${base}/${release}/${image}.sha256" -o "${stage}/${image}.sha256"
     (cd "${stage}" && sha256sum -c "${image}.sha256")
     chmod 0700 "${stage}/${image}"
-    APPIMAGE_EXTRACT_AND_RUN=1 "${stage}/${image}" </dev/null
+    local ID=''
+    source /etc/os-release
+    if [[ "${ID}" == nixos ]]; then
+        if command -v appimage-run >/dev/null; then
+            appimage-run "${stage}/${image}" </dev/null
+        else
+            nix --extra-experimental-features 'nix-command flakes' \
+                run 'nixpkgs#appimage-run' -- "${stage}/${image}" </dev/null
+        fi
+    else
+        APPIMAGE_EXTRACT_AND_RUN=1 "${stage}/${image}" </dev/null
+    fi
 }
 
 download() {

@@ -87,7 +87,12 @@ fn install(platform: String, xwayland: bool, mut password: Zeroizing<String>) ->
     let (send, recv) = mpsc::channel();
     std::thread::spawn(move || {
         let result = (|| {
-            let mut child = Command::new("sudo")
+            let sudo = if Path::new("/run/wrappers/bin/sudo").exists() {
+                "/run/wrappers/bin/sudo"
+            } else {
+                "/usr/bin/sudo"
+            };
+            let mut child = Command::new(sudo)
                 .args([
                     "-S",
                     "-k",

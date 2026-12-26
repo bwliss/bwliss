@@ -101,9 +101,10 @@ jobs:
           stage="$(mktemp -d)"
           make DESTDIR="$stage" PREFIX=/usr install-fonts install-defaults
           font_dir="$stage/usr/share/fonts/bwliss"
+          fc-scan --format '%{family}\n' "$font_dir" | tr ',' '\n' | sort -u > "$stage/font-families"
           for family in 'Allo Variable' 'Figtree' 'Google Sans Code' \
             'Material Symbols Outlined' 'Material Symbols Rounded' 'Material Symbols Sharp'; do
-            fc-scan --format '%{family}\n' "$font_dir" | sort -u | grep -Fx "$family"
+            grep -Fx "$family" "$stage/font-families"
           done
           python3 - "$stage/usr/share/bwliss/defaults/preferences.json" <<'PYTHON'
           import json
