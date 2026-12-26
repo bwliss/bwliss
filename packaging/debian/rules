@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export PATH := $(HOME)/.cargo/bin:$(PATH)
+
+DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	$(MAKE) \
+		CARGO_OFFLINE=1 \
+		PROFILE=release \
+		PREFIX=/usr \
+		BINDIR=/usr/bin \
+		LIBDIR=/usr/lib/$(DEB_HOST_MULTIARCH)/bwliss \
+		INCLUDEDIR=/usr/include/bwliss \
+		PKGCONFIGDIR=/usr/lib/$(DEB_HOST_MULTIARCH)/pkgconfig \
+		DATADIR=/usr/share \
+		build
+
+override_dh_auto_install:
+	$(MAKE) \
+		CARGO_OFFLINE=1 \
+		PROFILE=release \
+		DESTDIR=$(CURDIR)/debian/bwliss \
+		PREFIX=/usr \
+		BINDIR=/usr/bin \
+		LIBDIR=/usr/lib/$(DEB_HOST_MULTIARCH)/bwliss \
+		INCLUDEDIR=/usr/include/bwliss \
+		PKGCONFIGDIR=/usr/lib/$(DEB_HOST_MULTIARCH)/pkgconfig \
+		DATADIR=/usr/share \
+		install
+
+# unit tests run in dedicated CI jobs before packaging
+override_dh_auto_test:
+
+# dwz rejects Rust/LLVM debug info sections on rolling toolchains
+override_dh_dwz:

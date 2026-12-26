@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Configure System
+GenericName=System Settings
+Comment=Configure Bwliss desktop appearance, input, displays, and KitWM
+Exec=configure-system
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=true

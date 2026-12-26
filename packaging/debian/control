@@ -1,0 +1,50 @@
+Source: bwliss
+Section: x11
+Priority: optional
+Maintainer: buwryy <hello@buwryy.net>
+Build-Depends:
+ debhelper-compat (= 13),
+ build-essential,
+ pkg-config,
+ libwayland-dev,
+ wayland-protocols,
+ libxkbcommon-dev,
+ libpam0g-dev,
+ libgbm-dev,
+ libdrm-dev,
+ libinput-dev,
+ libseat-dev,
+ libudev-dev,
+ libsdl3-dev,
+ libvulkan-dev
+Standards-Version: 4.7.0
+Homepage: https://git.buwryy.net/bwliss/bwliss
+Rules-Requires-Root: no
+
+Package: bwliss
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ dbus,
+ fontconfig,
+ libvulkan1,
+ python3
+Recommends:
+ mesa-vulkan-drivers,
+ seatd,
+ xdg-desktop-portal
+Provides:
+ bwliss-shell,
+ bwliss-files,
+ bwliss-screenshot,
+ configure-system,
+ kitwm,
+ libatomical,
+ libglint,
+ libsystematics
+Description: Bwliss Wayland desktop suite and KitWM compositor
+ Native Rust/Vulkan Wayland desktop environment featuring KitWM,
+ Bwliss Shell, Bwliss Files (with XDG FileChooser portal backend),
+ Bwliss Screenshot, Configure System, and shared libraries
+ (libatomical, libglint, libsystematics).

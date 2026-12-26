@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "libatomical",
+    "libglint",
+    "bwliss-core",
+    "libsystematics",
+    "configure-system",
+    "bwliss-screenshot",
+    "bwliss-files",
+    "Bwliss-Shell",
+]
+default-members = [
+    "libglint",
+    "bwliss-screenshot",
+    "bwliss-files",
+    "Bwliss-Shell",
+]
+
+[patch.crates-io]
+wayland-backend = { path = "libglint/third_party/wayland-backend" }

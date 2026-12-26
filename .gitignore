@@ -1,0 +1,19 @@
+.qmlls.ini
+__pycache__/
+target/
+dist/
+node_modules/
+*.log
+# Nested independent repos (tracked in their own remotes)
+kit/
+Bwliss-Shell/
+libatomical/
+libglint/
+configure-system/
+bwliss-core/
+bwliss-files/
+bwliss-screenshot/
+libsystematics/
+# Local work state
+.bwliss-work/
+.openchamber/

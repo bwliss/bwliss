@@ -1,0 +1,221 @@
+# Unified build system for Bwliss + KitWM + shared libraries + GTK preload shim.
+
+SHELL := /usr/bin/env bash
+.SHELLFLAGS := -euo pipefail -c
+
+ROOT_DIR      := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+CARGO         ?= cargo
+PROFILE       ?= release
+CARGO_OFFLINE ?= 0
+
+DESTDIR       ?=
+PREFIX        ?= $(HOME)/.local
+BINDIR        ?= $(PREFIX)/bin
+LIBDIR        ?= $(PREFIX)/lib/bwliss
+INCLUDEDIR    ?= $(PREFIX)/include/bwliss
+PKGCONFIGDIR  ?= $(PREFIX)/lib/pkgconfig
+DATADIR       ?= $(PREFIX)/share
+
+ROOT_MANIFEST    := $(ROOT_DIR)/Cargo.toml
+KIT_MANIFEST     := $(ROOT_DIR)/kit/Cargo.toml
+PRELOAD_MANIFEST := $(ROOT_DIR)/kit/preload/kit-gtk-nocsd/Cargo.toml
+
+ROOT_TARGET    := $(or $(CARGO_TARGET_DIR),$(ROOT_DIR)/target)
+KIT_TARGET     := $(ROOT_DIR)/kit/target
+PRELOAD_TARGET := $(ROOT_DIR)/kit/preload/kit-gtk-nocsd/target
+
+ifeq ($(PROFILE),release)
+CARGO_PROFILE_FLAG := --release
+PROFILE_DIR        := release
+else ifeq ($(PROFILE),debug)
+CARGO_PROFILE_FLAG :=
+PROFILE_DIR        := debug
+else
+$(error unsupported PROFILE '$(PROFILE)' (expected release or debug))
+endif
+
+ifeq ($(CARGO_OFFLINE),1)
+CARGO_EXTRA_FLAGS := --offline --frozen
+else
+CARGO_EXTRA_FLAGS :=
+endif
+
+ROOT_OUT    := $(ROOT_TARGET)/$(PROFILE_DIR)
+KIT_OUT     := $(KIT_TARGET)/$(PROFILE_DIR)
+PRELOAD_OUT := $(PRELOAD_TARGET)/$(PROFILE_DIR)
+
+SHARED_LIBS := atomical glint systematics
+SHELL_PKGS  := glint configure-system bwliss-screenshot bwliss-files bwliss-shell
+
+SUBREPOS := . libatomical libglint bwliss-core libsystematics configure-system bwliss-screenshot bwliss-files Bwliss-Shell kit
+
+define install_atomic
+	@if [[ ! -f "$(2)" ]] || ! cmp -s "$(1)" "$(2)"; then \
+		install -d "$(dir $(2))"; \
+		install -m $(3) "$(1)" "$(2).new"; \
+		mv -f "$(2).new" "$(2)"; \
+		echo "installed $(2)"; \
+	fi
+endef
+
+.PHONY: all build build-debug build-libs build-shell build-workspace build-kit build-preload \
+        check test test-workspace test-kit test-preload clippy pkgconfig dist \
+        install install-libs install-shell install-kit install-desktop \
+        install-portal uninstall-portal restart status clean help
+
+all: build
+
+help:
+	@printf "Bwliss + KitWM unified build targets (PROFILE=%s PREFIX=%s)\n\n" "$(PROFILE)" "$(PREFIX)"
+	@printf "  build             Build root workspace, kit workspace, GTK preload shim, and .pc files\n"
+	@printf "  build-debug       Build everything with PROFILE=debug\n"
+	@printf "  build-libs        Build shared libraries (atomical, glint, systematics)\n"
+	@printf "  build-shell       Build shell stack (glint, configure-system, screenshot, files, shell)\n"
+	@printf "  build-kit         Build kit workspace (kitwm, kit-picker, talkit)\n"
+	@printf "  build-preload     Build kit-gtk-nocsd LD_PRELOAD shim\n"
+	@printf "  check             Cargo check across all three trees\n"
+	@printf "  test              Run tests across root workspace, kit workspace, and preload\n"
+	@printf "  clippy            Run clippy across all three trees\n"
+	@printf "  pkgconfig         Generate libatomical.pc, libglint.pc, libsystematics.pc\n"
+	@printf "  dist              Build vendored source tarball via packaging/scripts/make-source-tarball.sh\n"
+	@printf "  install           Build and install binaries, .so libs, headers, .pc, and desktop/portal files\n"
+	@printf "  install-libs      Install .so libraries, headers, and pkg-config files\n"
+	@printf "  install-shell     Install shell apps and shared libraries\n"
+	@printf "  install-kit       Install kitwm, kit-picker, talkit, and kit-gtk-nocsd.so\n"
+	@printf "  install-desktop   Install Wayland session, portal, D-Bus service, and .desktop entries\n"
+	@printf "  install-portal    Register bwliss-files as the user XDG FileChooser portal backend\n"
+	@printf "  uninstall-portal  Remove the user bwliss-files XDG FileChooser portal registration\n"
+	@printf "  restart           Rebuild shell stack and restart bwliss-shell\n"
+	@printf "  status            Show short git status across root and every nested repo\n"
+	@printf "  clean             Clean target directories across all three Cargo trees\n"
+
+build: build-workspace build-kit build-preload pkgconfig
+
+build-debug:
+	@$(MAKE) PROFILE=debug build
+
+build-libs:
+	$(CARGO) build --manifest-path "$(ROOT_MANIFEST)" $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS) \
+		$(addprefix -p ,$(SHARED_LIBS))
+
+build-shell:
+	$(CARGO) build --manifest-path "$(ROOT_MANIFEST)" $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS) \
+		$(addprefix -p ,$(SHELL_PKGS))
+
+build-workspace:
+	$(CARGO) build --manifest-path "$(ROOT_MANIFEST)" --workspace $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
+
+build-kit:
+	$(CARGO) build --manifest-path "$(KIT_MANIFEST)" --workspace $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
+
+build-preload:
+	$(CARGO) build --manifest-path "$(PRELOAD_MANIFEST)" $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
+	install -m 0755 "$(PRELOAD_OUT)/libkit_gtk_nocsd.so" "$(ROOT_DIR)/kit/preload/kit-gtk-nocsd.so"
+
+check:
+	$(CARGO) check --manifest-path "$(ROOT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(CARGO) check --manifest-path "$(KIT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(CARGO) check --manifest-path "$(PRELOAD_MANIFEST)" --all-targets $(CARGO_EXTRA_FLAGS)
+
+test: test-workspace test-kit test-preload
+
+test-workspace:
+	$(CARGO) test --manifest-path "$(ROOT_MANIFEST)" --workspace $(CARGO_EXTRA_FLAGS)
+
+test-kit:
+	$(CARGO) test --manifest-path "$(KIT_MANIFEST)" --workspace $(CARGO_EXTRA_FLAGS)
+
+test-preload:
+	$(CARGO) test --manifest-path "$(PRELOAD_MANIFEST)" $(CARGO_EXTRA_FLAGS)
+
+clippy:
+	$(CARGO) clippy --manifest-path "$(ROOT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(CARGO) clippy --manifest-path "$(KIT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(CARGO) clippy --manifest-path "$(PRELOAD_MANIFEST)" --all-targets $(CARGO_EXTRA_FLAGS)
+
+pkgconfig:
+	bash "$(ROOT_DIR)/scripts/gen-pkgconfig.sh" \
+		--prefix "$(PREFIX)" \
+		--libdir "$(LIBDIR)" \
+		--includedir "$(INCLUDEDIR)" \
+		--out "$(ROOT_TARGET)/pkgconfig"
+
+dist:
+	bash "$(ROOT_DIR)/packaging/scripts/make-source-tarball.sh" "$$(tr -d '\r\n' < "$(ROOT_DIR)/VERSION")" "$(ROOT_DIR)/dist"
+
+install-libs: build-libs
+	$(call install_atomic,$(ROOT_OUT)/libatomical.so,$(DESTDIR)$(LIBDIR)/libatomical.so,0755)
+	$(call install_atomic,$(ROOT_OUT)/libglint.so,$(DESTDIR)$(LIBDIR)/libglint.so,0755)
+	$(call install_atomic,$(ROOT_OUT)/libsystematics.so,$(DESTDIR)$(LIBDIR)/libsystematics.so,0755)
+	$(call install_atomic,$(ROOT_DIR)/libatomical/include/atomical.h,$(DESTDIR)$(INCLUDEDIR)/atomical.h,0644)
+	$(call install_atomic,$(ROOT_DIR)/libglint/include/glint.h,$(DESTDIR)$(INCLUDEDIR)/glint.h,0644)
+	$(call install_atomic,$(ROOT_DIR)/libsystematics/include/systematics.h,$(DESTDIR)$(INCLUDEDIR)/systematics.h,0644)
+	bash "$(ROOT_DIR)/scripts/gen-pkgconfig.sh" \
+		--prefix "$(PREFIX)" \
+		--libdir "$(LIBDIR)" \
+		--includedir "$(INCLUDEDIR)" \
+		--out "$(DESTDIR)$(PKGCONFIGDIR)"
+
+install-shell: install-libs build-shell
+	$(call install_atomic,$(ROOT_OUT)/configure-system,$(DESTDIR)$(BINDIR)/configure-system,0755)
+	$(call install_atomic,$(ROOT_OUT)/bwliss-screenshot,$(DESTDIR)$(BINDIR)/bwliss-screenshot,0755)
+	$(call install_atomic,$(ROOT_OUT)/bwliss-files,$(DESTDIR)$(BINDIR)/bwliss-files,0755)
+	$(call install_atomic,$(ROOT_OUT)/bwliss-shell,$(DESTDIR)$(BINDIR)/bwliss-shell,0755)
+	$(call install_atomic,$(ROOT_OUT)/bwlissctl,$(DESTDIR)$(BINDIR)/bwlissctl,0755)
+
+install-kit: build-kit build-preload
+	$(call install_atomic,$(KIT_OUT)/kitwm,$(DESTDIR)$(BINDIR)/kitwm,0755)
+	$(call install_atomic,$(KIT_OUT)/kit-picker,$(DESTDIR)$(BINDIR)/kit-picker,0755)
+	$(call install_atomic,$(KIT_OUT)/talkit,$(DESTDIR)$(BINDIR)/talkit,0755)
+	$(call install_atomic,$(PRELOAD_OUT)/libkit_gtk_nocsd.so,$(DESTDIR)$(LIBDIR)/kit-gtk-nocsd.so,0755)
+
+install-desktop:
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-session,$(DESTDIR)$(BINDIR)/bwliss-session,0755)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss.desktop,$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss.portal,$(DESTDIR)$(DATADIR)/xdg-desktop-portal/portals/bwliss.portal,0644)
+	install -d "$(DESTDIR)$(DATADIR)/dbus-1/services"
+	sed "s|@BINDIR@|$(BINDIR)|g" \
+		"$(ROOT_DIR)/packaging/share/org.freedesktop.impl.portal.desktop.bwliss.service.in" \
+		> "$(DESTDIR)$(DATADIR)/dbus-1/services/org.freedesktop.impl.portal.desktop.bwliss.service"
+	chmod 0644 "$(DESTDIR)$(DATADIR)/dbus-1/services/org.freedesktop.impl.portal.desktop.bwliss.service"
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-files.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-files.desktop,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-settings.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-settings.desktop,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-screenshot.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-screenshot.desktop,0644)
+	@if [[ -f "$(ROOT_DIR)/kit/LICENSE" ]]; then \
+		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
+		install -m 0644 "$(ROOT_DIR)/kit/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-kitwm"; \
+	fi
+	@if [[ -f "$(ROOT_DIR)/libglint/NOTICE" ]]; then \
+		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
+		install -m 0644 "$(ROOT_DIR)/libglint/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/NOTICE-libglint"; \
+	fi
+
+install: install-shell install-kit install-desktop
+
+install-portal: install-shell
+	"$(BINDIR)/bwliss-files" --portal
+
+uninstall-portal:
+	"$(BINDIR)/bwliss-files" --portal-off
+
+restart:
+	bash "$(ROOT_DIR)/scripts/rebuild-and-restart.sh" $(if $(filter debug,$(PROFILE)),--debug,)
+
+status:
+	@for repo in $(SUBREPOS); do \
+		dir="$(ROOT_DIR)/$$repo"; \
+		if [[ -d "$$dir/.git" ]]; then \
+			out="$$(git -C "$$dir" status --short)"; \
+			if [[ -n "$$out" ]]; then \
+				printf "\n=== %s ===\n%s\n" "$$repo" "$$out"; \
+			else \
+				printf "=== %s (clean) ===\n" "$$repo"; \
+			fi; \
+		fi; \
+	done
+
+clean:
+	$(CARGO) clean --manifest-path "$(ROOT_MANIFEST)"
+	$(CARGO) clean --manifest-path "$(KIT_MANIFEST)"
+	$(CARGO) clean --manifest-path "$(PRELOAD_MANIFEST)"
+	rm -rf "$(ROOT_TARGET)/pkgconfig"

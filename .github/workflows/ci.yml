@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Makefile'
+      - 'justfile'
+      - 'VERSION'
+      - 'flake.nix'
+      - 'packaging/**'
+      - 'scripts/**'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Makefile'
+      - 'justfile'
+      - 'VERSION'
+      - 'flake.nix'
+      - 'packaging/**'
+      - 'scripts/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-26.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Check out Bwliss component repositories
+        env:
+          ORG_TOKEN: ${{ secrets.ORG_READ_TOKEN || secrets.RELEASE_TOKEN || github.token }}
+        run: |
+          bash packaging/scripts/checkout-workspace.sh \
+            --source github \
+            --org bwliss \
+            --depth 1 \
+            --token-env ORG_TOKEN
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential \
+            pkg-config \
+            libwayland-dev \
+            wayland-protocols \
+            libxkbcommon-dev \
+            libpam0g-dev \
+            libgbm-dev \
+            libdrm-dev \
+            libinput-dev \
+            libseat-dev \
+            libudev-dev \
+            libsdl3-dev \
+            libvulkan-dev \
+            python3
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            kit -> kit/target
+            kit/preload/kit-gtk-nocsd -> kit/preload/kit-gtk-nocsd/target
+
+      - name: Validate packaging scripts and pkg-config
+        run: |
+          bash -n scripts/gen-pkgconfig.sh scripts/rebuild-and-restart.sh \
+            packaging/scripts/checkout-workspace.sh packaging/scripts/make-source-tarball.sh \
+            packaging/share/bwliss-session
+          make -n build install test >/dev/null
+          make pkgconfig
+          PKG_CONFIG_PATH="$PWD/target/pkgconfig" \
+            pkg-config --cflags --libs libatomical libglint libsystematics
+
+      - name: Check all Cargo workspaces
+        run: make check
+
+      - name: Run unit and integration tests
+        run: |
+          cargo test --manifest-path Cargo.toml -p atomical --all-features
+          cargo test --manifest-path Cargo.toml --workspace
+          cargo test --manifest-path kit/Cargo.toml --workspace
+          cargo test --manifest-path kit/preload/kit-gtk-nocsd/Cargo.toml

@@ -1,0 +1,76 @@
+# Maintainer: buwryy <hello@buwryy.net>
+pkgname=bwliss
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Bwliss desktop suite and KitWM Vulkan Wayland compositor'
+arch=('x86_64' 'aarch64')
+url='https://git.buwryy.net/bwliss/bwliss'
+license=('MPL-2.0' 'GPL-3.0-or-later' 'Apache-2.0' 'MIT')
+depends=(
+    'dbus'
+    'fontconfig'
+    'gcc-libs'
+    'glibc'
+    'libdrm'
+    'libinput'
+    'libxkbcommon'
+    'mesa'
+    'pam'
+    'python'
+    'sdl3'
+    'seatd'
+    'systemd-libs'
+    'vulkan-icd-loader'
+    'wayland'
+)
+makedepends=(
+    'cargo'
+    'make'
+    'pkgconf'
+    'rust'
+    'vulkan-headers'
+    'wayland-protocols'
+)
+optdepends=(
+    'xdg-desktop-portal: desktop portal dispatcher for bwliss-files FileChooser'
+)
+provides=(
+    'bwliss-shell'
+    'bwliss-files'
+    'bwliss-screenshot'
+    'configure-system'
+    'kitwm'
+    'libatomical'
+    'libglint'
+    'libsystematics'
+)
+source=("$pkgname-$pkgver.tar.xz")
+sha256sums=('SKIP')
+options=(!debug !lto)
+
+build() {
+    cd "$pkgname-$pkgver"
+    make \
+        CARGO_OFFLINE=1 \
+        PROFILE=release \
+        PREFIX=/usr \
+        LIBDIR=/usr/lib/bwliss \
+        INCLUDEDIR=/usr/include/bwliss \
+        PKGCONFIGDIR=/usr/lib/pkgconfig \
+        DATADIR=/usr/share \
+        build
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    make \
+        CARGO_OFFLINE=1 \
+        PROFILE=release \
+        DESTDIR="$pkgdir" \
+        PREFIX=/usr \
+        LIBDIR=/usr/lib/bwliss \
+        INCLUDEDIR=/usr/include/bwliss \
+        PKGCONFIGDIR=/usr/lib/pkgconfig \
+        DATADIR=/usr/share \
+        install
+}

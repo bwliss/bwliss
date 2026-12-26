@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.bwliss
+Interfaces=org.freedesktop.impl.portal.FileChooser;
+UseIn=kit;bwliss;wlroots;Hyprland;sway;

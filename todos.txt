@@ -1,0 +1,5 @@
+- [x] editing control center
+- [x] file picker
+- [x] build systems
+- [x] optional titlebar on bottom of window
+- [x] make libatomical handle more of the threading and handle all timers
