@@ -181,6 +181,8 @@ install-desktop:
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-files.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-files.desktop,0644)
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-settings.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-settings.desktop,0644)
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-screenshot.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-screenshot.desktop,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/icons/hicolor/scalable/apps/bwliss-files.svg,$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/bwliss-files.svg,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/icons/hicolor/scalable/apps/configure-system.svg,$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/configure-system.svg,0644)
 	@if [[ -f "$(ROOT_DIR)/kit/LICENSE" ]]; then \
 		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
 		install -m 0644 "$(ROOT_DIR)/kit/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-kitwm"; \

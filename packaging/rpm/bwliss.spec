@@ -118,6 +118,9 @@ make \
 %{_datadir}/applications/bwliss-files.desktop
 %{_datadir}/applications/bwliss-settings.desktop
 %{_datadir}/applications/bwliss-screenshot.desktop
+%{_datadir}/icons/hicolor/scalable/apps/bwliss-files.svg
+%{_datadir}/icons/hicolor/scalable/apps/configure-system.svg
+%{_datadir}/applications/bwliss-screenshot.desktop
 %license %{_datadir}/licenses/bwliss/*
 
 %changelog
