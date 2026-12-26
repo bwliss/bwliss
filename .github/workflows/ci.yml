@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - 'Cargo.toml'
+      - 'README.md'
       - 'Cargo.lock'
       - 'Makefile'
       - 'justfile'
@@ -16,6 +17,7 @@ on:
   pull_request:
     paths:
       - 'Cargo.toml'
+      - 'README.md'
       - 'Cargo.lock'
       - 'Makefile'
       - 'justfile'
@@ -25,6 +27,10 @@ on:
       - 'scripts/**'
       - '.github/workflows/**'
   workflow_dispatch:
+
+env:
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 permissions:
   contents: read
@@ -37,7 +43,7 @@ jobs:
       matrix:
         include:
           - { arch: x86_64, runner: ubuntu-26.04 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm }
+          - { arch: aarch64, runner: ubuntu-26.04-arm }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -47,7 +53,7 @@ jobs:
 
       - name: Check out Bwliss component repositories
         env:
-          ORG_TOKEN: ${{ secrets.ORG_READ_TOKEN || secrets.RELEASE_TOKEN || github.token }}
+          ORG_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
         run: |
           bash packaging/scripts/checkout-workspace.sh \
             --source github \
@@ -72,7 +78,8 @@ jobs:
             libudev-dev \
             libsdl3-dev \
             libvulkan-dev \
-            python3
+            python3 \
+            fontconfig
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -87,9 +94,26 @@ jobs:
 
       - name: Validate packaging scripts and pkg-config
         run: |
-          bash -n scripts/gen-pkgconfig.sh scripts/rebuild-and-restart.sh \
-            packaging/scripts/checkout-workspace.sh packaging/scripts/make-source-tarball.sh \
-            packaging/share/bwliss-session
+          for script in scripts/*.sh packaging/scripts/*.sh packaging/installer/*.sh \
+            packaging/share/bwliss-session packaging/cloudflare/assets/setup; do
+            bash -n "$script"
+          done
+          stage="$(mktemp -d)"
+          make DESTDIR="$stage" PREFIX=/usr install-fonts install-defaults
+          font_dir="$stage/usr/share/fonts/bwliss"
+          for family in 'Allo Variable' 'Figtree' 'Google Sans Code' \
+            'Material Symbols Outlined' 'Material Symbols Rounded' 'Material Symbols Sharp'; do
+            fc-scan --format '%{family}\n' "$font_dir" | sort -u | grep -Fx "$family"
+          done
+          python3 - "$stage/usr/share/bwliss/defaults/preferences.json" <<'PYTHON'
+          import json
+          import sys
+          with open(sys.argv[1]) as source:
+              prefs = json.load(source)
+          assert [prefs[k] for k in ("fontFamily", "envAppFont", "envDocumentFont", "envMonoFont")] == [
+              "Allo Variable", "Allo Variable", "Figtree", "Google Sans Code",
+          ]
+          PYTHON
           make -n build install test >/dev/null
           make pkgconfig
           PKG_CONFIG_PATH="$PWD/target/pkgconfig" \

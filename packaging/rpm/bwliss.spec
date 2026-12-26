@@ -3,7 +3,7 @@ Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Bwliss desktop suite and KitWM Vulkan Wayland compositor
 
-License:        MPL-2.0 AND GPL-3.0-or-later AND Apache-2.0 AND MIT
+License:        MPL-2.0 AND GPL-3.0-or-later AND Apache-2.0 AND MIT AND BSD-3-Clause AND OFL-1.1
 URL:            https://git.buwryy.net/bwliss/bwliss
 Source0:        %{name}-%{version}.tar.xz
 
@@ -116,6 +116,7 @@ make \
 %{_libdir}/pkgconfig/libsystematics.pc
 %{_datadir}/wayland-sessions/bwliss.desktop
 %{_datadir}/xdg-desktop-portal/portals/bwliss.portal
+%{_datadir}/xdg-desktop-portal/kit-portals.conf
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.bwliss.service
 %{_datadir}/applications/bwliss-files.desktop
 %{_datadir}/applications/bwliss-settings.desktop

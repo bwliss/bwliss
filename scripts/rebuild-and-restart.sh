@@ -7,9 +7,12 @@ workspace_manifest="${root_dir}/Cargo.toml"
 kit_manifest="${root_dir}/kit/Cargo.toml"
 preload_manifest="${root_dir}/kit/preload/kit-gtk-nocsd/Cargo.toml"
 
+if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
+    CARGO_TARGET_DIR="$(realpath -m "${CARGO_TARGET_DIR}")"
+fi
 target_dir="${CARGO_TARGET_DIR:-${root_dir}/target}"
-kit_target_dir="${root_dir}/kit/target"
-preload_target_dir="${root_dir}/kit/preload/kit-gtk-nocsd/target"
+kit_target_dir="${CARGO_TARGET_DIR:-${root_dir}/kit/target}"
+preload_target_dir="${CARGO_TARGET_DIR:-${root_dir}/kit/preload/kit-gtk-nocsd/target}"
 
 prefix="${PREFIX:-${HOME}/.local}"
 bin_dir="${XDG_BIN_HOME:-${prefix}/bin}"
@@ -167,10 +170,10 @@ if [[ "${restart_only}" -eq 0 ]]; then
         done
 
         echo "==> building ${packages[*]} (${profile}, target: ${target_dir})"
-        CARGO_TARGET_DIR="${target_dir}" cargo build \
+        (cd "${root_dir}" && CARGO_TARGET_DIR="${target_dir}" cargo build --locked \
             --manifest-path "${workspace_manifest}" \
             "${cargo_flags[@]}" \
-            "${build_args[@]}"
+            "${build_args[@]}")
 
         out_dir="${target_dir}/${profile}"
         echo "==> installing changed root artifacts to ${bin_dir}, ${lib_dir}, ${include_dir}"
@@ -214,7 +217,7 @@ if [[ "${restart_only}" -eq 0 ]]; then
 
     if [[ "${build_kit}" -eq 1 ]]; then
         echo "==> building kit workspace (${profile})"
-        cargo build --manifest-path "${kit_manifest}" --workspace "${cargo_flags[@]}"
+        (cd "${root_dir}/kit" && CARGO_TARGET_DIR="${kit_target_dir}" cargo build --locked --workspace "${cargo_flags[@]}")
         kit_out="${kit_target_dir}/${profile}"
         install_atomic "${kit_out}/kitwm" "${bin_dir}/kitwm" 0755
         install_atomic "${kit_out}/kit-picker" "${bin_dir}/kit-picker" 0755
@@ -223,7 +226,7 @@ if [[ "${restart_only}" -eq 0 ]]; then
 
     if [[ "${build_preload}" -eq 1 ]]; then
         echo "==> building kit-gtk-nocsd (${profile})"
-        cargo build --manifest-path "${preload_manifest}" "${cargo_flags[@]}"
+        (cd "${root_dir}/kit/preload/kit-gtk-nocsd" && CARGO_TARGET_DIR="${preload_target_dir}" cargo build --locked "${cargo_flags[@]}")
         preload_so="${preload_target_dir}/${profile}/libkit_gtk_nocsd.so"
         install_atomic "${preload_so}" "${root_dir}/kit/preload/kit-gtk-nocsd.so" 0755
         install_atomic "${preload_so}" "${lib_dir}/kit-gtk-nocsd.so" 0755

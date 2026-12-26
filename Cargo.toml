@@ -9,6 +9,7 @@ members = [
     "bwliss-screenshot",
     "bwliss-files",
     "Bwliss-Shell",
+    "packaging/installer",
 ]
 default-members = [
     "libglint",

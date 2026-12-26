@@ -31,7 +31,7 @@ outdir="${2:-dist}"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 prefix="bwliss-${version}"
 
-[[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-_][a-z0-9.]+)?$ ]] || {
+[[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-_][a-z0-9]+([.][a-z0-9]+)*)?$ ]] || {
     echo "version must look like 0.1.0 or 0.1.0-preview.1, got: ${version}" >&2
     exit 2
 }
@@ -60,30 +60,18 @@ trap 'rm -rf "${stage}"' EXIT
 dest="${stage}/${prefix}"
 mkdir -p "${dest}"
 
-tar -C "${repo_root}" -cf - \
-    --exclude='./.git' \
-    --exclude='./*/.git' \
-    --exclude='./kit/*/.git' \
-    --exclude='./target' \
-    --exclude='./*/target' \
-    --exclude='./kit/target' \
-    --exclude='./kit/preload/kit-gtk-nocsd/target' \
-    --exclude='./kit/kit' \
-    --exclude='./assets' \
-    --exclude='./dist' \
-    --exclude='./build' \
-    --exclude='./.bwliss-work' \
-    --exclude='./.openchamber' \
-    --exclude='./references' \
-    --exclude='./kwin' \
-    --exclude='./plasma-workspace' \
-    --exclude='./scenefx' \
-    --exclude='./mangofx-hyprlandish-fork' \
-    --exclude='./node_modules' \
-    --exclude='./*.log' \
-    --exclude='./shot3.png' \
-    --exclude='__pycache__' \
-    . | tar -C "${dest}" -xf -
+copy_tracked_tree() {
+    local src="$1" dst="$2"
+    mkdir -p "${dst}"
+    git -C "${src}" ls-files -z --cached \
+        | tar -C "${src}" -cf - --null --verbatim-files-from --no-recursion -T - \
+        | tar -C "${dst}" -xf -
+}
+
+copy_tracked_tree "${repo_root}" "${dest}"
+for d in "${required_dirs[@]}"; do
+    copy_tracked_tree "${repo_root}/${d}" "${dest}/${d}"
+done
 
 vendor_tree() {
     local tree="$1"

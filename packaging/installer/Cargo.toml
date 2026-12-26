@@ -1,0 +1,13 @@
+[package]
+name = "bwliss-setup"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+bundled-sdl = ["sdl3/build-from-source-static"]
+
+[dependencies]
+glint = { path = "../../libglint", default-features = false }
+sdl3 = "0.22.1"
+zeroize = "1.8"

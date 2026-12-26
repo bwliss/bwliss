@@ -31,6 +31,11 @@ on:
         required: true
         type: boolean
         default: true
+      publish_repositories:
+        description: "Update the public package repositories and setup downloads?"
+        required: true
+        type: boolean
+        default: false
       build_nix:
         description: "Include Nix release archives (x86_64 + aarch64)?"
         required: true
@@ -84,7 +89,7 @@ jobs:
           fi
 
           version="${RAW_VERSION#v}"
-          optional_suffix="(-[a-z0-9._]+)?"
+          optional_suffix="(-[a-z0-9]+([.][a-z0-9]+)*)?"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$optional_suffix$ ]]; then
             echo "::error::version must look like 0.1.0 or 0.1.0-preview.1 (no v)"
             exit 1
@@ -164,7 +169,7 @@ jobs:
 
       - name: Check out Bwliss component repositories
         env:
-          ORG_TOKEN: ${{ secrets.ORG_READ_TOKEN || secrets.RELEASE_TOKEN || github.token }}
+          ORG_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
         run: |
           bash packaging/scripts/checkout-workspace.sh \
             --source github \
@@ -289,7 +294,10 @@ jobs:
           pkg=$(cat build/pkg-path.txt)
           pkg=${pkg#/work/}
           [[ -f "$pkg" ]] || { echo "::error::makepkg produced no package"; ls -la build; exit 1; }
-          cp "$pkg" "build/bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
+          expected="build/bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
+          if [[ "$pkg" != "$expected" ]]; then
+            cp "$pkg" "$expected"
+          fi
           ls -lh "build/bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
       - uses: actions/upload-artifact@v7
         with:
@@ -371,7 +379,7 @@ jobs:
           mkdir -p build/rpms
           for rpm in "rpmbuild/RPMS/${{ matrix.arch }}/"*.rpm; do
             base="$(basename "$rpm")"
-            if [ "$DISTRO" = "opensuse" ] && [[ "$base" != *suse* ]]; then
+            if [ "$DISTRO" = "opensuse" ]; then
               base="${base%.${{ matrix.arch }}.rpm}.opensuse.${{ matrix.arch }}.rpm"
             fi
             cp "$rpm" "build/rpms/$base"
@@ -384,15 +392,17 @@ jobs:
           if-no-files-found: error
 
   deb:
-    name: Debian/Ubuntu package (amd64)
+    name: ${{ matrix.distro }} package (${{ matrix.arch }})
     needs: [validate, source-tarball]
     if: ${{ inputs.build_deb }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 120
-    container: ubuntu:26.04
-    env:
-      DEB_ARCH: amd64
-      DEB_BUILD_OPTIONS: nodwz parallel=4
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        distro: [debian, ubuntu]
+    container: ${{ matrix.distro == 'debian' && 'debian:trixie' || 'ubuntu:26.04' }}
     defaults:
       run:
         shell: bash
@@ -410,9 +420,12 @@ jobs:
       - name: Build Debian package
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          DEB_ARCH: ${{ matrix.arch }}
+          DISTRO: ${{ matrix.distro }}
+          DEB_BUILD_OPTIONS: nodwz parallel=4
+          DEBIAN_FRONTEND: noninteractive
         run: |
           set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
           apt-get install -y --no-install-recommends \
             build-essential debhelper dpkg-dev fakeroot curl xz-utils pkg-config \
             libwayland-dev wayland-protocols libxkbcommon-dev libpam0g-dev \
@@ -421,73 +434,69 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
             | sh -s -- -y --profile minimal --default-toolchain stable
           export PATH="${HOME}/.cargo/bin:${PATH}"
-          rustc --version
-
-          mkdir -p "$RUNNER_TEMP/deb-build"
-          tar -C "$RUNNER_TEMP/deb-build" -xf "build/bwliss-$VERSION.tar.xz"
-          src="$RUNNER_TEMP/deb-build/bwliss-$VERSION"
+          work="$(mktemp -d)"
+          tar -C "$work" -xf "build/bwliss-$VERSION.tar.xz"
+          src="$work/bwliss-$VERSION"
           cp -a packaging/debian "$src/debian"
           chmod +x "$src/debian/rules"
           sed -i "1s/.*/bwliss ($VERSION-1) unstable; urgency=medium/" "$src/debian/changelog"
           (cd "$src" && dpkg-buildpackage -us -uc -b -jauto)
-          cp "$RUNNER_TEMP/deb-build/bwliss_${VERSION}-1_${DEB_ARCH}.deb" build/
-          ls -lh build/*.deb
+          cp "$work/bwliss_${VERSION}-1_${DEB_ARCH}.deb" \
+            "build/${DISTRO}-bwliss_${VERSION}-1_${DEB_ARCH}.deb"
       - uses: actions/upload-artifact@v7
         with:
-          name: deb-amd64
-          path: "build/bwliss_*-1_amd64.deb"
+          name: deb-${{ matrix.distro }}-${{ matrix.arch }}
+          path: build/*.deb
           if-no-files-found: error
 
-  deb-aarch64:
-    name: Debian/Ubuntu package (arm64, native)
+  installer:
+    name: Setup AppImage (${{ matrix.arch }})
     needs: [validate, source-tarball]
-    if: ${{ inputs.build_deb }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    if: ${{ inputs.build_arch || inputs.build_rpm || inputs.build_deb || inputs.build_nix }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.commit }}
-          fetch-depth: 1
       - uses: actions/download-artifact@v8
         with:
           name: source-tarball
           path: build
-      - name: Build package in a native arm64 Ubuntu container
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install SDL3 build and smoke test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build \
+            libx11-dev libxext-dev libxfixes-dev libxi-dev libxrandr-dev libxcursor-dev \
+            libxss-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev \
+            libdrm-dev libgbm-dev mesa-vulkan-drivers libvulkan1 xvfb xauth weston
+      - name: Build and test the AppImage on X11 and Wayland
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          docker run --rm -e VERSION -v "$PWD":/work -w /work \
-            ubuntu:26.04 /bin/bash -c '
-              set -euo pipefail
-              export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
-                git ca-certificates curl xz-utils build-essential debhelper \
-                dpkg-dev fakeroot pkg-config libwayland-dev wayland-protocols \
-                libxkbcommon-dev libpam0g-dev libgbm-dev libdrm-dev \
-                libinput-dev libseat-dev libudev-dev libsdl3-dev libvulkan-dev
-              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs \
-                | sh -s -- -y --profile minimal --default-toolchain stable
-              export PATH="${HOME}/.cargo/bin:${PATH}"
-              rustc --version
-
-              mkdir -p /tmp/deb-build
-              tar -C /tmp/deb-build -xf "/work/build/bwliss-$VERSION.tar.xz"
-              src="/tmp/deb-build/bwliss-$VERSION"
-              cp -a /work/packaging/debian "$src/debian"
-              chmod +x "$src/debian/rules"
-              sed -i "1s/.*/bwliss ($VERSION-1) unstable; urgency=medium/" "$src/debian/changelog"
-              export DEB_BUILD_OPTIONS="nodwz parallel=$(nproc)"
-              (cd "$src" && dpkg-buildpackage -us -uc -b -jauto)
-              cp /tmp/deb-build/bwliss_${VERSION}-1_arm64.deb /work/build/
-            '
-          ls -lh "build/bwliss_${VERSION}-1_arm64.deb"
+          tar -xf "build/bwliss-$VERSION.tar.xz"
+          bash "bwliss-$VERSION/packaging/installer/build-appimage.sh" "$PWD/dist"
+          image="$PWD/dist/Bwliss-Setup-$(uname -m).AppImage"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          SDL_VIDEODRIVER=x11 xvfb-run -a "$image" --smoke-test
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          weston --backend=headless-backend.so --socket=bwliss-ci --idle-time=0 >weston.log 2>&1 &
+          weston_pid=$!
+          trap 'kill "$weston_pid" 2>/dev/null || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
+          for attempt in {1..80}; do
+            [[ -S "$XDG_RUNTIME_DIR/bwliss-ci" ]] && break
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/bwliss-ci" || { cat weston.log; exit 1; }
+          SDL_VIDEODRIVER=wayland WAYLAND_DISPLAY=bwliss-ci "$image" --smoke-test
       - uses: actions/upload-artifact@v7
         with:
-          name: deb-arm64
-          path: "build/bwliss_*-1_arm64.deb"
+          name: setup-${{ matrix.arch }}
+          path: dist/*.AppImage
           if-no-files-found: error
 
   nix:
@@ -509,18 +518,21 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - name: Build Nix package
+      - name: Build the Nix closure and cache
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/nix-src"
           tar -C "$RUNNER_TEMP/nix-src" -xf "build/bwliss-$VERSION.tar.xz"
           nix build "path:$RUNNER_TEMP/nix-src/bwliss-$VERSION#bwliss" --print-build-logs
-          mkdir -p build/nix
-          cp -a result/. build/nix/
-          tar -C build/nix -cJf "build/bwliss-$VERSION-${{ matrix.arch }}-nix.tar.xz" .
-          ls -lh build/*nix.tar.xz
+          out="$(readlink -f result)"
+          cache="$PWD/build/nix"
+          mkdir -p "$cache"
+          nix copy --to "file://$cache" "$out"
+          printf '%s\n' "$out" > "$cache/$ARCH.path"
+          tar -C "$cache" -cJf "build/bwliss-$VERSION-$ARCH-nix.tar.xz" .
       - uses: actions/upload-artifact@v7
         with:
           name: nix-${{ matrix.arch }}
@@ -529,8 +541,8 @@ jobs:
 
   release:
     name: Publish release
-    needs: [validate, source-tarball, arch, arch-aarch64, rpm, deb, deb-aarch64, nix]
-    if: ${{ always() && needs.validate.result == 'success' && (needs.source-tarball.result == 'success' || needs.source-tarball.result == 'skipped') && (needs.arch.result == 'success' || needs.arch.result == 'skipped') && (needs.arch-aarch64.result == 'success' || needs.arch-aarch64.result == 'skipped') && (needs.rpm.result == 'success' || needs.rpm.result == 'skipped') && (needs.deb.result == 'success' || needs.deb.result == 'skipped') && (needs.deb-aarch64.result == 'success' || needs.deb-aarch64.result == 'skipped') && (needs.nix.result == 'success' || needs.nix.result == 'skipped') }}
+    needs: [validate, source-tarball, arch, arch-aarch64, rpm, deb, nix, installer]
+    if: ${{ !cancelled() && !failure() && needs.validate.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     permissions:
@@ -601,8 +613,13 @@ jobs:
           maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.aarch64.rpm"
           maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.x86_64.rpm"
           maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.aarch64.rpm"
-          maybe_require "$BUILD_DEB" "bwliss_${VERSION}-1_amd64.deb"
-          maybe_require "$BUILD_DEB" "bwliss_${VERSION}-1_arm64.deb"
+          for distro in debian ubuntu; do
+            for arch in amd64 arm64; do
+              maybe_require "$BUILD_DEB" "$distro-bwliss_${VERSION}-1_$arch.deb"
+            done
+          done
+          require "Bwliss-Setup-x86_64.AppImage"
+          require "Bwliss-Setup-aarch64.AppImage"
           maybe_require "$BUILD_NIX" "bwliss-$VERSION-x86_64-nix.tar.xz"
           maybe_require "$BUILD_NIX" "bwliss-$VERSION-aarch64-nix.tar.xz"
 
@@ -614,8 +631,11 @@ jobs:
             require "bwliss-$PKG_VERSION-1*.fc*.aarch64.rpm"
             require "bwliss-$PKG_VERSION-1*.opensuse.x86_64.rpm"
             require "bwliss-$PKG_VERSION-1*.opensuse.aarch64.rpm"
-            require "bwliss_${VERSION}-1_amd64.deb"
-            require "bwliss_${VERSION}-1_arm64.deb"
+            for distro in debian ubuntu; do
+              for arch in amd64 arm64; do
+                require "$distro-bwliss_${VERSION}-1_$arch.deb"
+              done
+            done
             require "bwliss-$VERSION-x86_64-nix.tar.xz"
             require "bwliss-$VERSION-aarch64-nix.tar.xz"
           fi
@@ -699,3 +719,12 @@ jobs:
               exit 1
             fi
           done
+
+  publish-repositories:
+    name: Publish package repositories and setup
+    if: ${{ inputs.publish_repositories }}
+    needs: [validate, release]
+    uses: ./.github/workflows/repositories.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+    secrets: inherit

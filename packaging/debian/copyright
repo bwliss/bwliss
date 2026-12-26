@@ -4,7 +4,7 @@ Source: https://git.buwryy.net/bwliss/bwliss
 
 Files: *
 Copyright: 2025-2026 buwryy <hello@buwryy.net>
-License: MPL-2.0 and GPL-3.0-or-later and Apache-2.0 and MIT
+License: MPL-2.0 and GPL-3.0-or-later and Apache-2.0 and MIT and BSD-3-Clause and OFL-1.1
 
 Files: libatomical/* libsystematics/*
 Copyright: 2025-2026 buwryy <hello@buwryy.net>

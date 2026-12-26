@@ -20,9 +20,9 @@ ROOT_MANIFEST    := $(ROOT_DIR)/Cargo.toml
 KIT_MANIFEST     := $(ROOT_DIR)/kit/Cargo.toml
 PRELOAD_MANIFEST := $(ROOT_DIR)/kit/preload/kit-gtk-nocsd/Cargo.toml
 
-ROOT_TARGET    := $(or $(CARGO_TARGET_DIR),$(ROOT_DIR)/target)
-KIT_TARGET     := $(ROOT_DIR)/kit/target
-PRELOAD_TARGET := $(ROOT_DIR)/kit/preload/kit-gtk-nocsd/target
+ROOT_TARGET    := $(abspath $(or $(CARGO_TARGET_DIR),$(ROOT_DIR)/target))
+KIT_TARGET     := $(abspath $(or $(CARGO_TARGET_DIR),$(ROOT_DIR)/kit/target))
+PRELOAD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),$(ROOT_DIR)/kit/preload/kit-gtk-nocsd/target))
 
 ifeq ($(PROFILE),release)
 CARGO_PROFILE_FLAG := --release
@@ -37,12 +37,16 @@ endif
 ifeq ($(CARGO_OFFLINE),1)
 CARGO_EXTRA_FLAGS := --offline --frozen
 else
-CARGO_EXTRA_FLAGS :=
+CARGO_EXTRA_FLAGS := --locked
 endif
 
 ROOT_OUT    := $(ROOT_TARGET)/$(PROFILE_DIR)
 KIT_OUT     := $(KIT_TARGET)/$(PROFILE_DIR)
 PRELOAD_OUT := $(PRELOAD_TARGET)/$(PROFILE_DIR)
+
+ROOT_CARGO    = cd "$(ROOT_DIR)" && CARGO_TARGET_DIR="$(ROOT_TARGET)" $(CARGO)
+KIT_CARGO     = cd "$(dir $(KIT_MANIFEST))" && CARGO_TARGET_DIR="$(KIT_TARGET)" $(CARGO)
+PRELOAD_CARGO = cd "$(dir $(PRELOAD_MANIFEST))" && CARGO_TARGET_DIR="$(PRELOAD_TARGET)" $(CARGO)
 
 SHARED_LIBS := atomical glint systematics
 SHELL_PKGS  := glint configure-system bwliss-screenshot bwliss-files bwliss-shell
@@ -52,8 +56,10 @@ SUBREPOS := . libatomical libglint bwliss-core libsystematics configure-system b
 define install_atomic
 	@if [[ ! -f "$(2)" ]] || ! cmp -s "$(1)" "$(2)"; then \
 		install -d "$(dir $(2))"; \
-		install -m $(3) "$(1)" "$(2).new"; \
-		mv -f "$(2).new" "$(2)"; \
+		tmp="$$(mktemp "$(2).XXXXXX")"; \
+		trap 'rm -f "$$tmp"' EXIT; \
+		install -m $(3) "$(1)" "$$tmp"; \
+		mv -fT "$$tmp" "$(2)"; \
 		echo "installed $(2)"; \
 	fi
 endef
@@ -61,7 +67,7 @@ endef
 .PHONY: all build build-debug build-libs build-shell build-workspace build-kit build-preload \
         check test test-workspace test-kit test-preload clippy pkgconfig dist \
         install install-libs install-shell install-kit install-cursors install-desktop install-fonts \
-        install-defaults install-wallpapers \
+        install-defaults install-wallpapers install-licenses \
         install-portal uninstall-portal restart status clean help
 
 all: build
@@ -97,43 +103,43 @@ build-debug:
 	@$(MAKE) PROFILE=debug build
 
 build-libs:
-	$(CARGO) build --manifest-path "$(ROOT_MANIFEST)" $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS) \
+	$(ROOT_CARGO) build $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS) \
 		$(addprefix -p ,$(SHARED_LIBS))
 
 build-shell:
-	$(CARGO) build --manifest-path "$(ROOT_MANIFEST)" $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS) \
+	$(ROOT_CARGO) build $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS) \
 		$(addprefix -p ,$(SHELL_PKGS))
 
 build-workspace:
-	$(CARGO) build --manifest-path "$(ROOT_MANIFEST)" --workspace $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
+	$(ROOT_CARGO) build --workspace --exclude bwliss-setup $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
 
 build-kit:
-	$(CARGO) build --manifest-path "$(KIT_MANIFEST)" --workspace $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
+	$(KIT_CARGO) build --workspace $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
 
 build-preload:
-	$(CARGO) build --manifest-path "$(PRELOAD_MANIFEST)" $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
+	$(PRELOAD_CARGO) build $(CARGO_PROFILE_FLAG) $(CARGO_EXTRA_FLAGS)
 	install -m 0755 "$(PRELOAD_OUT)/libkit_gtk_nocsd.so" "$(ROOT_DIR)/kit/preload/kit-gtk-nocsd.so"
 
 check:
-	$(CARGO) check --manifest-path "$(ROOT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
-	$(CARGO) check --manifest-path "$(KIT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
-	$(CARGO) check --manifest-path "$(PRELOAD_MANIFEST)" --all-targets $(CARGO_EXTRA_FLAGS)
+	$(ROOT_CARGO) check --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(KIT_CARGO) check --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(PRELOAD_CARGO) check --all-targets $(CARGO_EXTRA_FLAGS)
 
 test: test-workspace test-kit test-preload
 
 test-workspace:
-	$(CARGO) test --manifest-path "$(ROOT_MANIFEST)" --workspace $(CARGO_EXTRA_FLAGS)
+	$(ROOT_CARGO) test --workspace $(CARGO_EXTRA_FLAGS)
 
 test-kit:
-	$(CARGO) test --manifest-path "$(KIT_MANIFEST)" --workspace $(CARGO_EXTRA_FLAGS)
+	$(KIT_CARGO) test --workspace $(CARGO_EXTRA_FLAGS)
 
 test-preload:
-	$(CARGO) test --manifest-path "$(PRELOAD_MANIFEST)" $(CARGO_EXTRA_FLAGS)
+	$(PRELOAD_CARGO) test $(CARGO_EXTRA_FLAGS)
 
 clippy:
-	$(CARGO) clippy --manifest-path "$(ROOT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
-	$(CARGO) clippy --manifest-path "$(KIT_MANIFEST)" --workspace --all-targets $(CARGO_EXTRA_FLAGS)
-	$(CARGO) clippy --manifest-path "$(PRELOAD_MANIFEST)" --all-targets $(CARGO_EXTRA_FLAGS)
+	$(ROOT_CARGO) clippy --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(KIT_CARGO) clippy --workspace --all-targets $(CARGO_EXTRA_FLAGS)
+	$(PRELOAD_CARGO) clippy --all-targets $(CARGO_EXTRA_FLAGS)
 
 pkgconfig:
 	bash "$(ROOT_DIR)/scripts/gen-pkgconfig.sh" \
@@ -181,8 +187,12 @@ install-kit: build-kit build-preload install-cursors
 
 install-desktop:
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-session,$(DESTDIR)$(BINDIR)/bwliss-session,0755)
-	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss.desktop,$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop,0644)
+	install -d "$(DESTDIR)$(DATADIR)/wayland-sessions"
+	sed 's|@BINDIR@|$(BINDIR)|g' "$(ROOT_DIR)/packaging/share/bwliss.desktop" \
+		> "$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop"
+	chmod 0644 "$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop"
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss.portal,$(DESTDIR)$(DATADIR)/xdg-desktop-portal/portals/bwliss.portal,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/kit-portals.conf,$(DESTDIR)$(DATADIR)/xdg-desktop-portal/kit-portals.conf,0644)
 	install -d "$(DESTDIR)$(DATADIR)/dbus-1/services"
 	sed "s|@BINDIR@|$(BINDIR)|g" \
 		"$(ROOT_DIR)/packaging/share/org.freedesktop.impl.portal.desktop.bwliss.service.in" \
@@ -206,21 +216,24 @@ install-desktop:
 		install -m 0644 "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/NOTICE-aosp-cursors"; \
 	fi
 
+FONT_FILES := AlloVariable.ttf Figtree.ttf GoogleSansCode-VF.ttf GoogleSansCode-Italic-VF.ttf \
+              MaterialSymbolsOutlined.ttf MaterialSymbolsRounded.ttf MaterialSymbolsSharp.ttf
+FONT_NOTICES := OFL-Allo.txt OFL-Figtree.txt OFL-GoogleSansCode.txt \
+                MaterialSymbols-LICENSE.txt MaterialSymbols-ATTRIBUTION.md
+
 install-fonts:
-	install -d "$(DESTDIR)$(DATADIR)/fonts/bwliss"
-	@for f in "$(ROOT_DIR)/libglint/assets/fonts/"*; do \
-		if [[ -f "$$f" ]]; then \
-			install -m 0644 "$$f" "$(DESTDIR)$(DATADIR)/fonts/bwliss/$$(basename "$$f")"; \
-		fi; \
-	done
+	install -d "$(DESTDIR)$(DATADIR)/fonts/bwliss" "$(DESTDIR)$(DATADIR)/licenses/bwliss"
+	cd "$(ROOT_DIR)/libglint/assets/fonts" && \
+		install -m 0644 $(FONT_FILES) "$(DESTDIR)$(DATADIR)/fonts/bwliss/" && \
+		install -m 0644 $(FONT_NOTICES) "$(DESTDIR)$(DATADIR)/licenses/bwliss/"
 	@if [[ -z "$(DESTDIR)" ]] && command -v fc-cache >/dev/null 2>&1; then \
-		fc-cache -f "$(DATADIR)/fonts/bwliss" >/dev/null 2>&1 || true; \
+		fc-cache -f "$(DATADIR)/fonts/bwliss"; \
 	fi
 
 install-defaults:
 	install -d "$(DESTDIR)$(DATADIR)/bwliss/defaults"
-	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss/preferences.json,$(DESTDIR)$(DATADIR)/bwliss/defaults/preferences.json,0644)
-	$(call install_atomic,$(ROOT_DIR)/packaging/share/kit/config.py,$(DESTDIR)$(DATADIR)/bwliss/defaults/kit-config.py,0644)
+	$(call install_atomic,$(ROOT_DIR)/configure-system/assets/defaults/preferences.json,$(DESTDIR)$(DATADIR)/bwliss/defaults/preferences.json,0644)
+	$(call install_atomic,$(ROOT_DIR)/configure-system/assets/defaults/kit-config.py,$(DESTDIR)$(DATADIR)/bwliss/defaults/kit-config.py,0644)
 
 install-wallpapers:
 	install -d "$(DESTDIR)$(DATADIR)/wallpapers/bwliss"
@@ -230,7 +243,13 @@ install-wallpapers:
 		fi; \
 	done
 
-install: install-shell install-kit install-desktop install-fonts install-defaults install-wallpapers
+install-licenses:
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"
+	@for repo in $(filter-out . kit,$(SUBREPOS)); do \
+		install -m 0644 "$(ROOT_DIR)/$$repo/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-$$repo"; \
+	done
+
+install: install-shell install-kit install-desktop install-fonts install-defaults install-wallpapers install-licenses
 
 install-portal: install-shell
 	"$(BINDIR)/bwliss-files" --portal
@@ -255,7 +274,7 @@ status:
 	done
 
 clean:
-	$(CARGO) clean --manifest-path "$(ROOT_MANIFEST)"
-	$(CARGO) clean --manifest-path "$(KIT_MANIFEST)"
-	$(CARGO) clean --manifest-path "$(PRELOAD_MANIFEST)"
+	$(ROOT_CARGO) clean
+	$(KIT_CARGO) clean
+	$(PRELOAD_CARGO) clean
 	rm -rf "$(ROOT_TARGET)/pkgconfig"

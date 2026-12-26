@@ -14,7 +14,7 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [--source github|forgejo] [--org <name>] [--depth <n>] [--token-env <VAR>]
 
-Clones or updates all Bwliss component repositories into the umbrella workspace.
+Clones missing Bwliss component repositories into the umbrella workspace.
 EOF
 }
 
@@ -71,18 +71,21 @@ repos=(
     "bwliss-screenshot:bwliss-screenshot:main"
     "bwliss-files:bwliss-files:main"
     "bwliss-shell:Bwliss-Shell:main"
-    "kitwm:kit:master"
+    "kitwm:kit:main"
 )
 
-git_auth_args=()
-if [[ -n "${token_env}" && -n "${!token_env:-}" ]]; then
-    token_val="${!token_env}"
-    if [[ "${source_host}" == "github" ]]; then
-        basic="$(printf 'x-access-token:%s' "${token_val}" | base64 -w0)"
-        git_auth_args=(-c "http.https://${base_host}/.extraheader=AUTHORIZATION: basic ${basic}")
-    else
-        git_auth_args=(-c "http.https://${base_host}/.extraheader=AUTHORIZATION: token ${token_val}")
+if [[ -n "${token_env}" ]]; then
+    if [[ -z "${!token_env:-}" ]]; then
+        printf 'Set %s to a read-only token for the Bwliss component repositories.\n' "${token_env}" >&2
+        exit 1
     fi
+    case "${source_host}" in
+        github) auth="basic $(printf 'x-access-token:%s' "${!token_env}" | base64 -w0)" ;;
+        forgejo) auth="token ${!token_env}" ;;
+    esac
+    export GIT_CONFIG_COUNT=1
+    export GIT_CONFIG_KEY_0="http.https://${base_host}/.extraheader"
+    export GIT_CONFIG_VALUE_0="AUTHORIZATION: ${auth}"
 fi
 
 clone_flags=()
@@ -95,13 +98,14 @@ for entry in "${repos[@]}"; do
     url="https://${base_host}/${org}/${repo}.git"
     target="${root_dir}/${dir}"
 
-    if [[ -d "${target}/.git" ]]; then
-        echo "==> updating ${dir} (${repo})"
-        git "${git_auth_args[@]}" -C "${target}" fetch origin "${branch}" "${clone_flags[@]}"
-        git -C "${target}" checkout -B "${branch}" FETCH_HEAD
-    else
-        rm -rf "${target}"
-        echo "==> cloning ${org}/${repo} -> ${dir}"
-        git "${git_auth_args[@]}" clone "${clone_flags[@]}" --branch "${branch}" "${url}" "${target}"
+    if [[ -e "${target}/.git" ]]; then
+        echo "==> keeping existing checkout ${dir}"
+        continue
     fi
+    if [[ -e "${target}" || -L "${target}" ]]; then
+        printf 'Cannot clone %s: %s already exists.\n' "${repo}" "${target}" >&2
+        exit 1
+    fi
+    echo "==> cloning ${org}/${repo} -> ${dir}"
+    git clone "${clone_flags[@]}" --branch "${branch}" "${url}" "${target}"
 done

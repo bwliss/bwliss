@@ -1,7 +1,8 @@
 [Desktop Entry]
 Name=Bwliss (KitWM)
 Comment=Bwliss desktop environment on the KitWM Wayland compositor
-Exec=bwliss-session
+Exec="@BINDIR@/bwliss-session"
+TryExec=@BINDIR@/bwliss-session
 Type=Application
 DesktopNames=kit;bwliss
 Keywords=wayland;compositor;bwliss;kitwm;

@@ -155,6 +155,7 @@
                   if [ -x "$out/bin/$bin" ]; then
                     wrapProgram "$out/bin/$bin" \
                       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:$out/lib/bwliss" \
+                      --prefix PATH : "${lib.makeBinPath (with pkgs; [ python3 dbus xwayland ])}" \
                       --set-default BWLISS_GLINT_LIBRARY "$out/lib/bwliss/libglint.so" \
                       --set-default KIT_GTK_NOCSD_LIB "$out/lib/bwliss/kit-gtk-nocsd.so"
                   fi
@@ -172,6 +173,8 @@
                   gpl3Plus
                   asl20
                   mit
+                  bsd3
+                  ofl
                 ];
                 platforms = supportedSystems;
                 mainProgram = "bwliss-session";
@@ -273,6 +276,7 @@
           config = lib.mkIf cfg.enable {
             environment.systemPackages = [ cfg.package ];
             services.displayManager.sessionPackages = [ cfg.package ];
+            fonts.packages = [ cfg.package ];
             hardware.graphics.enable = lib.mkDefault true;
             security.pam.services.bwliss = { };
 

@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='Bwliss desktop suite and KitWM Vulkan Wayland compositor'
 arch=('x86_64' 'aarch64')
 url='https://git.buwryy.net/bwliss/bwliss'
-license=('MPL-2.0' 'GPL-3.0-or-later' 'Apache-2.0' 'MIT')
+license=('MPL-2.0' 'GPL-3.0-or-later' 'Apache-2.0' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
 depends=(
     'dbus'
     'fontconfig'
@@ -50,7 +50,7 @@ options=(!debug !lto)
 
 build() {
     cd "$pkgname-$pkgver"
-    make \
+    make --no-print-directory \
         CARGO_OFFLINE=1 \
         PROFILE=release \
         PREFIX=/usr \
@@ -63,7 +63,7 @@ build() {
 
 package() {
     cd "$pkgname-$pkgver"
-    make \
+    make --no-print-directory \
         CARGO_OFFLINE=1 \
         PROFILE=release \
         DESTDIR="$pkgdir" \

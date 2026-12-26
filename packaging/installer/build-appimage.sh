@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+arch="$(uname -m)"
+case "${arch}" in
+    x86_64|aarch64) ;;
+    *) printf 'Unsupported AppImage architecture %s\n' "${arch}" >&2; exit 1 ;;
+esac
+
+cd "${root}"
+output="$(realpath -m "${1:-dist}")"
+stage="$(mktemp -d)"
+trap 'rm -rf "${stage}"' EXIT
+export CARGO_TARGET_DIR="$(realpath -m "${CARGO_TARGET_DIR:-target}")"
+cargo build --locked --release -p bwliss-setup --features bundled-sdl
+appdir="${stage}/BwlissSetup.AppDir"
+install -D -m 0755 "${CARGO_TARGET_DIR}/release/bwliss-setup" "${appdir}/AppRun"
+install -m 0644 Bwliss-Shell/assets/branding/bwliss-icon.svg "${appdir}/bwliss-setup.svg"
+install -d "${appdir}/licenses"
+install -m 0644 libglint/LICENSE libglint/assets/fonts/{OFL-*,MaterialSymbols-LICENSE.txt} "${appdir}/licenses/"
+cat > "${appdir}/bwliss-setup.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Bwliss Setup
+Exec=bwliss-setup
+Icon=bwliss-setup
+Categories=System;
+DESKTOP
+
+tool="${stage}/appimagetool.AppImage"
+asset="appimagetool-${arch}.AppImage"
+if [[ -n "${APPIMAGETOOL:-}" ]]; then
+    tool="$(realpath "${APPIMAGETOOL}")"
+else
+    gh release download --repo AppImage/appimagetool continuous --pattern "${asset}" --output "${tool}"
+    digest="$(gh api repos/AppImage/appimagetool/releases/tags/continuous \
+        --jq ".assets[] | select(.name == \"${asset}\") | .digest")"
+    [[ "${digest}" =~ ^sha256:[a-f0-9]{64}$ ]]
+    printf '%s  %s\n' "${digest#sha256:}" "${tool}" | sha256sum --check
+    chmod 0755 "${tool}"
+fi
+mkdir -p "${output}"
+ARCH="${arch}" APPIMAGE_EXTRACT_AND_RUN=1 "${tool}" --no-appstream "${appdir}" "${output}/Bwliss-Setup-${arch}.AppImage"
