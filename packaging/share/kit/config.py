@@ -41,6 +41,7 @@ kit.blur(
 kit.layer_rule(namespace="bwliss-loading", layer="overlay", blur=False)
 kit.layer_rule(namespace="bwliss-widgets", layer="bottom", blur=True)
 kit.layer_rule(namespace="bwliss-widgets-sheets", layer="overlay", blur=True)
+kit.layer_rule(namespace="bwliss-osd", layer="overlay", blur=True)
 
 kit.cursor(theme="aosp-cursors", size=24)
 kit.input(
