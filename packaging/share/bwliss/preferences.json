@@ -40,7 +40,7 @@
   "envMonoFontSize": 12,
   "envFontSync": true,
   "fontScale": 1.0,
-  "uiScale": 0.85,
+  "uiScale": 1.0,
   "cornerScale": 0.75,
   "shellGap": 0.0,
   "motionScale": 0.5,
@@ -290,5 +290,7 @@
   "sysSoundVolume": 0.6,
   "audioMeters": true,
   "keybindsUserKeybinds": false,
+  "envCursorTheme": "aosp-cursors",
+  "cursorSize": 24,
   "onboardingCompleted": false
 }

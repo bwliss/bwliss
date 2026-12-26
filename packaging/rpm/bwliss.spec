@@ -122,6 +122,7 @@ make \
 %{_datadir}/applications/bwliss-screenshot.desktop
 %{_datadir}/icons/hicolor/scalable/apps/bwliss-files.svg
 %{_datadir}/icons/hicolor/scalable/apps/configure-system.svg
+%{_datadir}/icons/aosp-cursors
 %dir %{_datadir}/fonts/bwliss
 %{_datadir}/fonts/bwliss/*
 %dir %{_datadir}/bwliss/defaults

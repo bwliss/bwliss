@@ -42,7 +42,7 @@ kit.layer_rule(namespace="bwliss-loading", layer="overlay", blur=False)
 kit.layer_rule(namespace="bwliss-widgets", layer="bottom", blur=True)
 kit.layer_rule(namespace="bwliss-widgets-sheets", layer="overlay", blur=True)
 
-kit.cursor(theme="Adwaita", size=24)
+kit.cursor(theme="aosp-cursors", size=24)
 kit.input(
     numlock_by_default=True,
     cursor_accel_enabled=False,

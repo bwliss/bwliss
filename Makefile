@@ -60,7 +60,7 @@ endef
 
 .PHONY: all build build-debug build-libs build-shell build-workspace build-kit build-preload \
         check test test-workspace test-kit test-preload clippy pkgconfig dist \
-        install install-libs install-shell install-kit install-desktop install-fonts \
+        install install-libs install-shell install-kit install-cursors install-desktop install-fonts \
         install-defaults install-wallpapers \
         install-portal uninstall-portal restart status clean help
 
@@ -165,7 +165,15 @@ install-shell: install-libs build-shell
 	$(call install_atomic,$(ROOT_OUT)/bwliss-shell,$(DESTDIR)$(BINDIR)/bwliss-shell,0755)
 	$(call install_atomic,$(ROOT_OUT)/bwlissctl,$(DESTDIR)$(BINDIR)/bwlissctl,0755)
 
-install-kit: build-kit build-preload
+install-cursors:
+	@if [[ -d "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors" ]]; then \
+		install -d "$(DESTDIR)$(DATADIR)/icons"; \
+		rm -rf "$(DESTDIR)$(DATADIR)/icons/aosp-cursors"; \
+		cp -a "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors" "$(DESTDIR)$(DATADIR)/icons/aosp-cursors"; \
+		echo "installed $(DESTDIR)$(DATADIR)/icons/aosp-cursors"; \
+	fi
+
+install-kit: build-kit build-preload install-cursors
 	$(call install_atomic,$(KIT_OUT)/kitwm,$(DESTDIR)$(BINDIR)/kitwm,0755)
 	$(call install_atomic,$(KIT_OUT)/kit-picker,$(DESTDIR)$(BINDIR)/kit-picker,0755)
 	$(call install_atomic,$(KIT_OUT)/talkit,$(DESTDIR)$(BINDIR)/talkit,0755)
@@ -192,6 +200,10 @@ install-desktop:
 	@if [[ -f "$(ROOT_DIR)/libglint/NOTICE" ]]; then \
 		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
 		install -m 0644 "$(ROOT_DIR)/libglint/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/NOTICE-libglint"; \
+	fi
+	@if [[ -f "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors/NOTICE" ]]; then \
+		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
+		install -m 0644 "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/NOTICE-aosp-cursors"; \
 	fi
 
 install-fonts:
