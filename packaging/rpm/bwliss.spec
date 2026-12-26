@@ -7,6 +7,9 @@ License:        MPL-2.0 AND GPL-3.0-or-later AND Apache-2.0 AND MIT AND BSD-3-Cl
 URL:            https://git.buwryy.net/bwliss/bwliss
 Source0:        %{name}-%{version}.tar.xz
 
+BuildRequires:  cmake
+BuildRequires:  ninja-build
+BuildRequires:  python3
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
 BuildRequires:  make
@@ -66,7 +69,6 @@ libatomical, libglint, and libsystematics shared libraries.
 %autosetup -n %{name}-%{version}
 
 %build
-export PATH="${HOME}/.cargo/bin:${PATH}"
 make \
     CARGO_OFFLINE=1 \
     PROFILE=release \
@@ -79,7 +81,6 @@ make \
     build
 
 %install
-export PATH="${HOME}/.cargo/bin:${PATH}"
 make \
     CARGO_OFFLINE=1 \
     PROFILE=release \

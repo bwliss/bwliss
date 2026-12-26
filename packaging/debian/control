@@ -5,6 +5,9 @@ Maintainer: buwryy <hello@buwryy.net>
 Build-Depends:
  debhelper-compat (= 13),
  build-essential,
+ cmake,
+ ninja-build,
+ python3,
  pkg-config,
  libwayland-dev,
  wayland-protocols,

@@ -1,6 +1,6 @@
 # Unified build system for Bwliss + KitWM + shared libraries + GTK preload shim.
 
-SHELL := /usr/bin/env bash
+SHELL := bash
 .SHELLFLAGS := -euo pipefail -c
 
 ROOT_DIR      := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))

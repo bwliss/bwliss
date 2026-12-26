@@ -11,9 +11,13 @@ esac
 cd "${root}"
 output="$(realpath -m "${1:-dist}")"
 stage="$(mktemp -d)"
-trap 'rm -rf "${stage}"' EXIT
+mkdir -p "${output}"
+artifact_stage=''
+trap 'rm -rf "${stage}" "${artifact_stage}"' EXIT
+artifact_stage="$(mktemp -d "${output}/.bwliss-appimage.XXXXXXXX")"
 export CARGO_TARGET_DIR="$(realpath -m "${CARGO_TARGET_DIR:-target}")"
-cargo build --locked --release -p bwliss-setup --features bundled-sdl
+SDL_AUDIO=OFF SDL_JOYSTICK=OFF SDL_HAPTIC=OFF SDL_SENSOR=OFF SDL_CAMERA=OFF \
+    cargo build --locked --release -p bwliss-setup --features bundled-sdl
 appdir="${stage}/BwlissSetup.AppDir"
 install -D -m 0755 "${CARGO_TARGET_DIR}/release/bwliss-setup" "${appdir}/AppRun"
 rsvg-convert -w 256 -h 256 Bwliss-Shell/assets/branding/bwliss-icon.svg -o "${appdir}/bwliss-setup.png"
@@ -41,5 +45,6 @@ else
     printf '%s  %s\n' "${digest#sha256:}" "${tool}" | sha256sum --check
     chmod 0755 "${tool}"
 fi
-mkdir -p "${output}"
-ARCH="${arch}" APPIMAGE_EXTRACT_AND_RUN=1 "${tool}" --no-appstream "${appdir}" "${output}/Bwliss-Setup-${arch}.AppImage"
+image="Bwliss-Setup-${arch}.AppImage"
+ARCH="${arch}" APPIMAGE_EXTRACT_AND_RUN=1 "${tool}" --no-appstream "${appdir}" "${artifact_stage}/${image}"
+mv -fT "${artifact_stage}/${image}" "${output}/${image}"

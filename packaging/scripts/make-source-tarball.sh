@@ -91,5 +91,9 @@ fi
 
 mkdir -p "${outdir}"
 tarball="${outdir}/${prefix}.tar.xz"
-tar -C "${stage}" -cJf "${tarball}" "${prefix}"
+archive="$(mktemp "${tarball}.XXXXXXXX")"
+trap 'rm -rf "${stage}"; rm -f "${archive}"' EXIT
+XZ_OPT="${XZ_OPT:--T0}" tar -C "${stage}" -cJf "${archive}" "${prefix}"
+chmod 0644 "${archive}"
+mv -fT "${archive}" "${tarball}"
 sha256sum "${tarball}"

@@ -25,6 +25,8 @@ depends=(
 )
 makedepends=(
     'cargo'
+    'cmake'
+    'ninja'
     'make'
     'pkgconf'
     'rust'

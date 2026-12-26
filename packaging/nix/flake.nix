@@ -31,6 +31,9 @@
             rustc
             pkg-config
             gnumake
+            cmake
+            ninja
+            python3
             wayland-scanner
             makeWrapper
           ];
@@ -125,7 +128,7 @@
 
               buildPhase = ''
                 runHook preBuild
-                make \
+                make SHELL=${pkgs.bash}/bin/bash \
                   CARGO_OFFLINE=1 \
                   PROFILE=${profile} \
                   PREFIX="$out" \
@@ -140,7 +143,7 @@
 
               installPhase = ''
                 runHook preInstall
-                make \
+                make SHELL=${pkgs.bash}/bin/bash \
                   CARGO_OFFLINE=1 \
                   PROFILE=${profile} \
                   PREFIX="$out" \
