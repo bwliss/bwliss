@@ -5,7 +5,7 @@ dist/
 node_modules/
 *.log
 # Nested independent repos (tracked in their own remotes)
-kit/
+/kit/
 Bwliss-Shell/
 libatomical/
 libglint/

@@ -3,3 +3,4 @@
 - [x] build systems
 - [x] optional titlebar on bottom of window
 - [x] make libatomical handle more of the threading and handle all timers
+- [ ] greetd using kitwm & our widgets, derived from lockscreen

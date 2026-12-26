@@ -124,6 +124,10 @@ make \
 %{_datadir}/icons/hicolor/scalable/apps/configure-system.svg
 %dir %{_datadir}/fonts/bwliss
 %{_datadir}/fonts/bwliss/*
+%dir %{_datadir}/bwliss/defaults
+%{_datadir}/bwliss/defaults/*
+%dir %{_datadir}/wallpapers/bwliss
+%{_datadir}/wallpapers/bwliss/*
 %license %{_datadir}/licenses/bwliss/*
 
 %changelog

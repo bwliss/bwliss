@@ -61,6 +61,7 @@ endef
 .PHONY: all build build-debug build-libs build-shell build-workspace build-kit build-preload \
         check test test-workspace test-kit test-preload clippy pkgconfig dist \
         install install-libs install-shell install-kit install-desktop install-fonts \
+        install-defaults install-wallpapers \
         install-portal uninstall-portal restart status clean help
 
 all: build
@@ -204,7 +205,20 @@ install-fonts:
 		fc-cache -f "$(DATADIR)/fonts/bwliss" >/dev/null 2>&1 || true; \
 	fi
 
-install: install-shell install-kit install-desktop install-fonts
+install-defaults:
+	install -d "$(DESTDIR)$(DATADIR)/bwliss/defaults"
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss/preferences.json,$(DESTDIR)$(DATADIR)/bwliss/defaults/preferences.json,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/kit/config.py,$(DESTDIR)$(DATADIR)/bwliss/defaults/kit-config.py,0644)
+
+install-wallpapers:
+	install -d "$(DESTDIR)$(DATADIR)/wallpapers/bwliss"
+	@for f in "$(ROOT_DIR)/packaging/share/wallpapers/"*; do \
+		if [[ -f "$$f" ]]; then \
+			install -m 0644 "$$f" "$(DESTDIR)$(DATADIR)/wallpapers/bwliss/$$(basename "$$f")"; \
+		fi; \
+	done
+
+install: install-shell install-kit install-desktop install-fonts install-defaults install-wallpapers
 
 install-portal: install-shell
 	"$(BINDIR)/bwliss-files" --portal
