@@ -69,6 +69,7 @@ tar -C "${repo_root}" -cf - \
     --exclude='./kit/target' \
     --exclude='./kit/preload/kit-gtk-nocsd/target' \
     --exclude='./kit/kit' \
+    --exclude='./assets' \
     --exclude='./dist' \
     --exclude='./build' \
     --exclude='./.bwliss-work' \

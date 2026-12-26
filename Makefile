@@ -60,7 +60,7 @@ endef
 
 .PHONY: all build build-debug build-libs build-shell build-workspace build-kit build-preload \
         check test test-workspace test-kit test-preload clippy pkgconfig dist \
-        install install-libs install-shell install-kit install-desktop \
+        install install-libs install-shell install-kit install-desktop install-fonts \
         install-portal uninstall-portal restart status clean help
 
 all: build
@@ -83,6 +83,7 @@ help:
 	@printf "  install-shell     Install shell apps and shared libraries\n"
 	@printf "  install-kit       Install kitwm, kit-picker, talkit, and kit-gtk-nocsd.so\n"
 	@printf "  install-desktop   Install Wayland session, portal, D-Bus service, and .desktop entries\n"
+	@printf "  install-fonts     Install bundled fonts and Material Symbols to DATADIR/fonts/bwliss\n"
 	@printf "  install-portal    Register bwliss-files as the user XDG FileChooser portal backend\n"
 	@printf "  uninstall-portal  Remove the user bwliss-files XDG FileChooser portal registration\n"
 	@printf "  restart           Rebuild shell stack and restart bwliss-shell\n"
@@ -192,7 +193,18 @@ install-desktop:
 		install -m 0644 "$(ROOT_DIR)/libglint/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/NOTICE-libglint"; \
 	fi
 
-install: install-shell install-kit install-desktop
+install-fonts:
+	install -d "$(DESTDIR)$(DATADIR)/fonts/bwliss"
+	@for f in "$(ROOT_DIR)/libglint/assets/fonts/"*; do \
+		if [[ -f "$$f" ]]; then \
+			install -m 0644 "$$f" "$(DESTDIR)$(DATADIR)/fonts/bwliss/$$(basename "$$f")"; \
+		fi; \
+	done
+	@if [[ -z "$(DESTDIR)" ]] && command -v fc-cache >/dev/null 2>&1; then \
+		fc-cache -f "$(DATADIR)/fonts/bwliss" >/dev/null 2>&1 || true; \
+	fi
+
+install: install-shell install-kit install-desktop install-fonts
 
 install-portal: install-shell
 	"$(BINDIR)/bwliss-files" --portal

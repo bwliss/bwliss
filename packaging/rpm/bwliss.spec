@@ -26,6 +26,7 @@ BuildRequires:  pkgconfig(xkbcommon)
 BuildRequires:  cargo
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  rust
+BuildRequires:  vulkan-devel
 Requires:       dbus-1
 Requires:       fontconfig
 Requires:       libvulkan1
@@ -34,6 +35,7 @@ Requires:       python3
 BuildRequires:  cargo
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  rust
+BuildRequires:  vulkan-headers
 Requires:       dbus
 Requires:       fontconfig
 Requires:       python3
@@ -120,7 +122,8 @@ make \
 %{_datadir}/applications/bwliss-screenshot.desktop
 %{_datadir}/icons/hicolor/scalable/apps/bwliss-files.svg
 %{_datadir}/icons/hicolor/scalable/apps/configure-system.svg
-%{_datadir}/applications/bwliss-screenshot.desktop
+%dir %{_datadir}/fonts/bwliss
+%{_datadir}/fonts/bwliss/*
 %license %{_datadir}/licenses/bwliss/*
 
 %changelog
