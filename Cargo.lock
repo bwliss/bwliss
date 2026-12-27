@@ -274,6 +274,7 @@ name = "bwliss-core"
 version = "0.1.0"
 dependencies = [
  "atomical",
+ "libc",
  "serde_json",
 ]
 
