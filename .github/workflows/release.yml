@@ -614,9 +614,7 @@ jobs:
           REUSE_RUN: ${{ inputs.reuse_run }}
         run: |
           set -euo pipefail
-          if [ "$PKG_VERSION" != "$VERSION" ]; then
-            rm -f "dist/bwliss-$PKG_VERSION.tar.xz"
-          fi
+          rm -f "dist/bwliss-$VERSION.tar.xz" "dist/bwliss-$PKG_VERSION.tar.xz"
           ls -lh dist
           test -n "$(find dist -maxdepth 1 -type f -print -quit)"
 

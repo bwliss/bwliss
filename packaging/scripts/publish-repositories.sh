@@ -117,5 +117,7 @@ for arch in x86_64 aarch64; do
         "$(cat "${stage}/repos/nix/${arch}.path")"
 done
 rm -f "${nix_key}"
-# Release assets are immutable; package managers use this signed snapshot locally.
-tar -C "${stage}" -cJf "${assets}/bwliss-repositories.tar.xz" repos
+# Keep each snapshot archive under GitHub's 2 GiB per-asset limit.
+XZ_OPT=-1 tar -C "${stage}" --exclude='repos/nix' -cJf "${assets}/bwliss-repositories.tar.xz" repos
+XZ_OPT=-1 tar -C "${stage}" -cJf "${assets}/bwliss-repositories-nix.tar.xz" repos/repo-key.asc repos/nix
+ls -lh "${assets}/bwliss-repositories"*.tar.xz
