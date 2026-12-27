@@ -476,6 +476,7 @@ struct Setup {
     dropdown_sb_track: Rect,
     dropdown_sb_drag: bool,
     password: LockField,
+    password_rect: Rect,
     pointer: (f32, f32),
     pointer_norm_x: Spring,
     pointer_norm_y: Spring,
@@ -543,6 +544,7 @@ impl Setup {
             dropdown_sb_track: Rect::new(0.0, 0.0, 0.0, 0.0),
             dropdown_sb_drag: false,
             password: LockField::default(),
+            password_rect: Rect::new(0.0, 0.0, 0.0, 0.0),
             pointer: (WIDTH as f32 * 0.5, HEIGHT as f32 * 0.5),
             pointer_norm_x: Spring::spatial(
                 0.0,
@@ -1835,6 +1837,7 @@ impl Setup {
         );
 
         let field = Rect::new(card.x + 24.0, card.y + 24.0, card.w - 48.0, 54.0);
+        self.password_rect = field;
         let eye = Rect::new(field.right() - 46.0, field.cy() - 20.0, 40.0, 40.0);
         let eye_hov = self.hover_t(Hit::Eye);
         if eye_hov > 0.01 {
@@ -2532,8 +2535,209 @@ impl Setup {
     }
 }
 
+fn sync_text_input(video: &sdl3::VideoSubsystem, window: &sdl3::video::Window, setup: &Setup) {
+    let input = video.text_input();
+    if setup.has_password() {
+        if !input.is_active(window) {
+            let started = input.start_with_options(
+                window,
+                TextInputOptions {
+                    input_type: Some(TextInputType::PasswordHidden),
+                    autocorrect: Some(false),
+                    ..Default::default()
+                },
+            );
+            if started.is_err() {
+                input.start(window);
+            }
+        }
+        if setup.password_rect.w > 0.0 && setup.password_rect.h > 0.0 {
+            let rect = sdl3::rect::Rect::new(
+                setup.password_rect.x.round() as i32,
+                setup.password_rect.y.round() as i32,
+                setup.password_rect.w.round() as u32,
+                setup.password_rect.h.round() as u32,
+            );
+            let cursor = (setup.password.cursor as i32 * 8)
+                .clamp(0, setup.password_rect.w.round() as i32);
+            input.set_rect(window, rect, cursor);
+        }
+    } else if input.is_active(window) {
+        input.stop(window);
+    }
+}
+
+fn handle_event(event: Event, setup: &mut Setup, pending_motion: &mut Option<(f32, f32)>) -> bool {
+    match event {
+        Event::Quit { .. }
+        | Event::Window {
+            win_event: WindowEvent::CloseRequested,
+            ..
+        } if !setup.busy() => return false,
+        Event::Window {
+            win_event: WindowEvent::Exposed,
+            ..
+        } => {}
+        Event::KeyDown {
+            keycode: Some(Keycode::Escape),
+            ..
+        } => {
+            if !setup.back() {
+                return false;
+            }
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Return | Keycode::KpEnter),
+            repeat: false,
+            ..
+        } => {
+            if setup.dropdown_open {
+                setup.dropdown_open = false;
+            } else if !setup.activate_page() {
+                return false;
+            }
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Up),
+            ..
+        } if setup.dropdown_open => {
+            if setup.release_idx > 0 {
+                setup.release_idx -= 1;
+                let top = setup.release_idx as f32 * VERSION_ROW_H;
+                if top < setup.dropdown_scroll_target {
+                    setup.dropdown_scroll_target = top;
+                }
+            }
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Down),
+            ..
+        } if setup.dropdown_open => {
+            let len = setup.release_list_len();
+            if setup.release_idx + 1 < len {
+                setup.release_idx += 1;
+                let bot = (setup.release_idx + 1) as f32 * VERSION_ROW_H;
+                let view = VERSION_MAX_ROWS as f32 * VERSION_ROW_H;
+                if bot > setup.dropdown_scroll_target + view {
+                    setup.dropdown_scroll_target = bot - view;
+                }
+            }
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::A),
+            keymod,
+            ..
+        } if setup.has_password() && keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) => {
+            setup.password.select_all();
+            let now_ms = setup.now_ms();
+            setup.password.sync_beads(now_ms);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Backspace),
+            keymod,
+            ..
+        } if setup.has_password() => {
+            if keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) {
+                setup.password.delete_word_left();
+            } else {
+                setup.password.backspace();
+            }
+            let now_ms = setup.now_ms();
+            setup.password.reset_caret_blink(now_ms);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Delete),
+            ..
+        } if setup.has_password() => {
+            setup.password.delete();
+            let now_ms = setup.now_ms();
+            setup.password.reset_caret_blink(now_ms);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Left),
+            ..
+        } if setup.has_password() => {
+            setup.password.move_left(false);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Right),
+            ..
+        } if setup.has_password() => {
+            setup.password.move_right(false);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Home),
+            ..
+        } if setup.has_password() => {
+            setup.password.move_home(false);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::End),
+            ..
+        } if setup.has_password() => {
+            setup.password.move_end(false);
+        }
+        Event::KeyDown {
+            keycode: Some(Keycode::Space),
+            repeat: false,
+            ..
+        } if setup.option_visible() && !setup.dropdown_open => {
+            setup.xwayland = !setup.xwayland;
+        }
+        Event::TextInput { mut text, .. } if setup.has_password() => {
+            setup.password.insert_text(&text);
+            let now_ms = setup.now_ms();
+            setup.password.reset_caret_blink(now_ms);
+            text.zeroize();
+        }
+        Event::MouseWheel { y, .. } => {
+            if let Some((mx, my)) = pending_motion.take() {
+                setup.on_pointer_move(mx, my);
+            }
+            if y.is_finite() {
+                setup.on_scroll(y);
+            }
+        }
+        Event::MouseMotion { x, y, .. } => {
+            if x.is_finite() && y.is_finite() {
+                *pending_motion = Some((x, y));
+            }
+        }
+        Event::MouseButtonDown {
+            x,
+            y,
+            mouse_btn: MouseButton::Left,
+            ..
+        } => {
+            pending_motion.take();
+            if x.is_finite() && y.is_finite() {
+                setup.on_pointer_press(x, y);
+            }
+        }
+        Event::MouseButtonUp {
+            x,
+            y,
+            mouse_btn: MouseButton::Left,
+            ..
+        } => {
+            pending_motion.take();
+            if x.is_finite() && y.is_finite() && !setup.on_pointer_release(x, y) {
+                return false;
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let smoke_test = std::env::args().nth(1).as_deref() == Some("--smoke-test");
+    if std::env::var_os("SDL_VIDEO_DRIVER").is_none()
+        && std::env::var_os("SDL_VIDEODRIVER").is_none()
+        && std::env::var_os("WAYLAND_DISPLAY").is_some()
+    {
+        sdl3::hint::set("SDL_VIDEO_DRIVER", "wayland,x11");
+    }
     let sdl = sdl3::init()?;
     let video = sdl.video()?;
     let window = video
@@ -2549,20 +2753,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut events = sdl.event_pump()?;
 
     loop {
+        let frame_start = Instant::now();
         setup.poll_background();
-        let input = video.text_input();
-        if setup.has_password() && !input.is_active(canvas.window()) {
-            input.start_with_options(
-                canvas.window(),
-                TextInputOptions {
-                    input_type: Some(TextInputType::PasswordHidden),
-                    autocorrect: Some(false),
-                    ..Default::default()
-                },
-            )?;
-        } else if !setup.has_password() && input.is_active(canvas.window()) {
-            input.stop(canvas.window());
-        }
+        sync_text_input(&video, canvas.window(), &setup);
         setup.tick(None);
         let layers = setup.build_layers();
         let refs: Vec<&Scene> = layers.iter().collect();
@@ -2574,162 +2767,21 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
 
-        let Some(event) = events.wait_event_timeout_ms(16) else {
-            continue;
-        };
-        match event {
-            Event::Quit { .. }
-            | Event::Window {
-                win_event: WindowEvent::CloseRequested,
-                ..
-            } if !setup.busy() => return Ok(()),
-            Event::Window {
-                win_event: WindowEvent::Exposed,
-                ..
-            } => {}
-            Event::KeyDown {
-                keycode: Some(Keycode::Escape),
-                ..
-            } => {
-                if !setup.back() {
+        let frame_ms = frame_start.elapsed().as_millis().min(16) as u32;
+        let wait_ms = 16u32.saturating_sub(frame_ms);
+        let mut pending_motion = None;
+        if let Some(first) = events.wait_event_timeout_ms(wait_ms) {
+            if !handle_event(first, &mut setup, &mut pending_motion) {
+                return Ok(());
+            }
+            while let Some(event) = events.poll_event() {
+                if !handle_event(event, &mut setup, &mut pending_motion) {
                     return Ok(());
                 }
             }
-            Event::KeyDown {
-                keycode: Some(Keycode::Return | Keycode::KpEnter),
-                repeat: false,
-                ..
-            } => {
-                if setup.dropdown_open {
-                    setup.dropdown_open = false;
-                } else if !setup.activate_page() {
-                    return Ok(());
-                }
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Up),
-                ..
-            } if setup.dropdown_open => {
-                if setup.release_idx > 0 {
-                    setup.release_idx -= 1;
-                    let top = setup.release_idx as f32 * VERSION_ROW_H;
-                    if top < setup.dropdown_scroll_target {
-                        setup.dropdown_scroll_target = top;
-                    }
-                }
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Down),
-                ..
-            } if setup.dropdown_open => {
-                let len = setup.release_list_len();
-                if setup.release_idx + 1 < len {
-                    setup.release_idx += 1;
-                    let bot = (setup.release_idx + 1) as f32 * VERSION_ROW_H;
-                    let view = VERSION_MAX_ROWS as f32 * VERSION_ROW_H;
-                    if bot > setup.dropdown_scroll_target + view {
-                        setup.dropdown_scroll_target = bot - view;
-                    }
-                }
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::A),
-                keymod,
-                ..
-            } if setup.has_password() && keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) => {
-                setup.password.select_all();
-                let now_ms = setup.now_ms();
-                setup.password.sync_beads(now_ms);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Backspace),
-                keymod,
-                ..
-            } if setup.has_password() => {
-                if keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) {
-                    setup.password.delete_word_left();
-                } else {
-                    setup.password.backspace();
-                }
-                let now_ms = setup.now_ms();
-                setup.password.reset_caret_blink(now_ms);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Delete),
-                ..
-            } if setup.has_password() => {
-                setup.password.delete();
-                let now_ms = setup.now_ms();
-                setup.password.reset_caret_blink(now_ms);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Left),
-                ..
-            } if setup.has_password() => {
-                setup.password.move_left(false);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Right),
-                ..
-            } if setup.has_password() => {
-                setup.password.move_right(false);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Home),
-                ..
-            } if setup.has_password() => {
-                setup.password.move_home(false);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::End),
-                ..
-            } if setup.has_password() => {
-                setup.password.move_end(false);
-            }
-            Event::KeyDown {
-                keycode: Some(Keycode::Space),
-                repeat: false,
-                ..
-            } if setup.option_visible() && !setup.dropdown_open => {
-                setup.xwayland = !setup.xwayland;
-            }
-            Event::TextInput { mut text, .. } if setup.has_password() => {
-                setup.password.insert_text(&text);
-                let now_ms = setup.now_ms();
-                setup.password.reset_caret_blink(now_ms);
-                text.zeroize();
-            }
-            Event::MouseWheel { y, .. } => {
-                if y.is_finite() {
-                    setup.on_scroll(y);
-                }
-            }
-            Event::MouseMotion { x, y, .. } => {
-                if x.is_finite() && y.is_finite() {
-                    setup.on_pointer_move(x, y);
-                }
-            }
-            Event::MouseButtonDown {
-                x,
-                y,
-                mouse_btn: MouseButton::Left,
-                ..
-            } => {
-                if x.is_finite() && y.is_finite() {
-                    setup.on_pointer_press(x, y);
-                }
-            }
-            Event::MouseButtonUp {
-                x,
-                y,
-                mouse_btn: MouseButton::Left,
-                ..
-            } => {
-                if x.is_finite() && y.is_finite() && !setup.on_pointer_release(x, y) {
-                    return Ok(());
-                }
-            }
-            _ => continue,
+        }
+        if let Some((mx, my)) = pending_motion {
+            setup.on_pointer_move(mx, my);
         }
     }
 }

@@ -1,0 +1,167 @@
+name: Update Setup AppImages
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Full 40-character commit SHA to build the AppImages from"
+        required: true
+        type: string
+      tag:
+        description: "Existing release tag to update (e.g. v0.1.0-alpha.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Setup AppImage (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 1
+
+      - name: Check out Bwliss component repositories
+        env:
+          ORG_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
+        run: |
+          bash packaging/scripts/checkout-workspace.sh \
+            --source github \
+            --org bwliss \
+            --depth 1 \
+            --token-env ORG_TOKEN
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install SDL3 build and smoke test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build \
+            libx11-dev libxext-dev libxfixes-dev libxi-dev libxrandr-dev libxcursor-dev \
+            libxss-dev libxtst-dev libegl-dev libgl-dev libgles-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev \
+            libdrm-dev libgbm-dev librsvg2-bin mesa-vulkan-drivers libvulkan1 xvfb xauth weston
+
+      - name: Build and test the AppImage on X11 and Wayland
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash packaging/installer/build-appimage.sh "$PWD/dist"
+          image="$PWD/dist/Bwliss-Setup-$(uname -m).AppImage"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export SDL_RENDER_DRIVER=software
+          SDL_VIDEODRIVER=x11 xvfb-run -a "$image" --smoke-test
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          weston --backend=headless-backend.so --socket=bwliss-ci --idle-time=0 >weston.log 2>&1 &
+          weston_pid=$!
+          trap 'kill "$weston_pid" 2>/dev/null || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
+          for attempt in {1..80}; do
+            [[ -S "$XDG_RUNTIME_DIR/bwliss-ci" ]] && break
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/bwliss-ci" || { cat weston.log; exit 1; }
+          SDL_VIDEODRIVER=wayland WAYLAND_DISPLAY=bwliss-ci "$image" --smoke-test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup-${{ matrix.arch }}
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  publish:
+    name: Replace AppImages on release
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Update SHA256SUMS and GitHub release assets
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p old
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir old
+          python3 - old/SHA256SUMS.txt dist <<'PYTHON'
+          import hashlib
+          import pathlib
+          import sys
+
+          sums_path = pathlib.Path(sys.argv[1])
+          dist = pathlib.Path(sys.argv[2])
+          names = ["Bwliss-Setup-x86_64.AppImage", "Bwliss-Setup-aarch64.AppImage"]
+          updated = {}
+          for name in names:
+              h = hashlib.sha256()
+              with (dist / name).open("rb") as fh:
+                  for chunk in iter(lambda: fh.read(1 << 20), b""):
+                      h.update(chunk)
+              updated[name] = h.hexdigest()
+
+          lines = []
+          seen = set()
+          for raw in sums_path.read_text().splitlines():
+              parts = raw.split()
+              if len(parts) >= 2 and parts[-1] in updated:
+                  name = parts[-1]
+                  lines.append(f"{updated[name]}  {name}")
+                  seen.add(name)
+              elif raw.strip():
+                  lines.append(raw)
+          for name in names:
+              if name not in seen:
+                  lines.append(f"{updated[name]}  {name}")
+          (dist / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n")
+          PYTHON
+          cat dist/SHA256SUMS.txt
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/Bwliss-Setup-x86_64.AppImage \
+            dist/Bwliss-Setup-aarch64.AppImage \
+            dist/SHA256SUMS.txt
+
+      - name: Mirror updated AppImages to Forgejo
+        env:
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FORGEJO_TOKEN:-}" ]; then
+            echo "FORGEJO_TOKEN is not set; skipping the Forgejo mirror."
+            exit 0
+          fi
+          api="https://git.buwryy.net/api/v1/repos/bwliss/bwliss"
+          auth="Authorization: token $FORGEJO_TOKEN"
+          release_id=$(curl -sfS -H "$auth" "$api/releases/tags/$TAG" | jq -r '.id')
+          test -n "$release_id" && test "$release_id" != "null"
+          existing=$(curl -sfS -H "$auth" "$api/releases/$release_id/assets")
+          for name in Bwliss-Setup-x86_64.AppImage Bwliss-Setup-aarch64.AppImage SHA256SUMS.txt; do
+            old_id=$(echo "$existing" | jq -r --arg name "$name" '.[] | select(.name == $name) | .id' | head -n 1)
+            if [ -n "$old_id" ] && [ "$old_id" != "null" ]; then
+              curl -sfS -X DELETE -H "$auth" "$api/releases/$release_id/assets/$old_id"
+            fi
+            status=$(curl -sS -o /tmp/forgejo-asset.json -w '%{http_code}' \
+              -X POST -H "$auth" -F "attachment=@dist/$name" \
+              "$api/releases/$release_id/assets")
+            if [ "$status" != "201" ]; then
+              echo "failed to upload $name to Forgejo"
+              cat /tmp/forgejo-asset.json
+              exit 1
+            fi
+          done
