@@ -63,17 +63,21 @@ case "${arch}" in
     *) printf 'Unsupported architecture %s\n' "${arch}" >&2; exit 1 ;;
 esac
 
-download_release() {
-    local file="$1" base
+download_release_pair() {
+    local asset="$1" manifest="$2" base
     for base in 'https://github.com/bwliss/bwliss/releases/latest/download' \
         'https://git.buwryy.net/bwliss/bwliss/releases/latest/download'; do
-        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${file}" -o "${workspace}/${file}"; then return 0; fi
+        rm -f "${workspace}/${asset}" "${workspace}/${manifest}"
+        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${asset}" -o "${workspace}/${asset}" &&
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${manifest}" -o "${workspace}/${manifest}" &&
+            (cd "${workspace}" && grep -F "  ${asset}" "${manifest}" | sha256sum -c -); then
+            return 0
+        fi
     done
+    printf 'Could not download or verify %s from either release host.\n' "${asset}" >&2
     return 1
 }
-download_release bwliss-repositories.tar.xz
-download_release SHA256SUMS.txt
-(cd "${workspace}" && grep -F '  bwliss-repositories.tar.xz' SHA256SUMS.txt | sha256sum -c -)
+download_release_pair bwliss-repositories.tar.xz SHA256SUMS.txt
 install -d -m 0755 /var/lib/bwliss
 mkdir -m 0755 "${workspace}/snapshot"
 tar -C "${workspace}/snapshot" -xf "${workspace}/bwliss-repositories.tar.xz"

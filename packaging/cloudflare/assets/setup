@@ -22,9 +22,7 @@ main() {
     trap "rm -rf -- $(printf '%q' "${stage}")" EXIT
     image="Bwliss-Setup-${arch}.AppImage"
     printf 'Downloading Bwliss Setup…\n'
-    download_release "${image}" "${stage}/${image}"
-    download_release SHA256SUMS.txt "${stage}/SHA256SUMS.txt"
-    (cd "${stage}" && grep -F "  ${image}" SHA256SUMS.txt | sha256sum -c -)
+    download_release_pair "${image}" "${stage}/${image}" "${stage}/SHA256SUMS.txt"
     chmod 0700 "${stage}/${image}"
     local ID=''
     source /etc/os-release
@@ -40,13 +38,19 @@ main() {
     fi
 }
 
-download_release() {
-    local file="$1" output="$2" base
+download_release_pair() {
+    local asset="$1" output="$2" manifest="$3" base
     for base in 'https://github.com/bwliss/bwliss/releases/latest/download' \
         'https://git.buwryy.net/bwliss/bwliss/releases/latest/download'; do
-        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${file}" -o "${output}"; then return 0; fi
+        rm -f "${output}" "${manifest}"
+        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${asset}" -o "${output}" &&
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/SHA256SUMS.txt" -o "${manifest}" &&
+            (cd "$(dirname "${output}")" && grep -F "  ${asset}" "$(basename "${manifest}")" | sha256sum -c -); then
+            return 0
+        fi
     done
-    printf 'Could not download %s from either release host.\n' "$file" >&2
+    rm -f "${output}" "${manifest}"
+    printf 'Could not download or verify %s from either release host.\n' "${asset}" >&2
     return 1
 }
 
