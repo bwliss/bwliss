@@ -1,4 +1,4 @@
-<p align="center"><img src="https://git.buwryy.net/bwliss/Bwliss-Shell/raw/branch/main/assets/branding/bwliss-icon.svg" width="128" alt=""></p>
+<p align="center"><img src="docs/assets/bwliss-icon.svg" width="128" alt=""></p>
 <h1 align="center">Bwliss</h1>
 <p align="center">A blazingly fast, yet beautiful desktop for KitWM.</p>
 
