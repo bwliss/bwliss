@@ -173,7 +173,7 @@ CONFIG
             printf '\nInclude = /etc/pacman.d/bwliss.conf\n' >> /etc/pacman.conf
         fi
         if [[ "${with_xwayland}" == true ]]; then packages+=(xorg-xwayland); fi
-        pacman -Syu --needed --noconfirm "${packages[@]}"
+        pacman -Sy --needed --noconfirm "${packages[@]}"
         ;;
     fedora|opensuse)
         case "${platform}" in
