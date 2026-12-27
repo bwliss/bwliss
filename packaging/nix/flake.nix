@@ -32,6 +32,7 @@
             pkg-config
             gnumake
             cmake
+            git
             ninja
             python3
             wayland-scanner
@@ -205,6 +206,7 @@
               clippy
               rustfmt
               just
+              git
               gnumake
               pkg-config
               wayland-scanner
