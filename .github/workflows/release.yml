@@ -184,6 +184,7 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
+          XZ_OPT: "-1 -T0"
         run: |
           set -euo pipefail
           bash packaging/scripts/make-source-tarball.sh "$VERSION" dist
@@ -531,6 +532,7 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
           ARCH: ${{ matrix.arch }}
+          XZ_OPT: "-1 -T0"
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/nix-src"

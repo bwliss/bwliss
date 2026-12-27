@@ -27,6 +27,7 @@ override_dh_auto_build:
 override_dh_auto_install:
 	$(MAKE) \
 		CARGO_OFFLINE=1 \
+		SKIP_BUILD=1 \
 		PROFILE=release \
 		DESTDIR=$(CURDIR)/debian/bwliss \
 		PREFIX=/usr \

@@ -7,6 +7,17 @@ ROOT_DIR      := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 CARGO         ?= cargo
 PROFILE       ?= release
 CARGO_OFFLINE ?= 0
+SKIP_BUILD    ?= 0
+
+ifeq ($(SKIP_BUILD),1)
+INSTALL_LIBS_DEPS  :=
+INSTALL_SHELL_DEPS := install-libs
+INSTALL_KIT_DEPS   := install-cursors
+else
+INSTALL_LIBS_DEPS  := build-libs
+INSTALL_SHELL_DEPS := install-libs build-shell
+INSTALL_KIT_DEPS   := build-kit build-preload install-cursors
+endif
 
 DESTDIR       ?=
 PREFIX        ?= $(HOME)/.local
@@ -154,7 +165,7 @@ pkgconfig:
 dist:
 	bash "$(ROOT_DIR)/packaging/scripts/make-source-tarball.sh" "$$(tr -d '\r\n' < "$(ROOT_DIR)/VERSION")" "$(ROOT_DIR)/dist"
 
-install-libs: build-libs
+install-libs: $(INSTALL_LIBS_DEPS)
 	$(call install_atomic,$(ROOT_OUT)/libatomical.so,$(DESTDIR)$(LIBDIR)/libatomical.so,0755)
 	$(call install_atomic,$(ROOT_OUT)/libglint.so,$(DESTDIR)$(LIBDIR)/libglint.so,0755)
 	$(call install_atomic,$(ROOT_OUT)/libsystematics.so,$(DESTDIR)$(LIBDIR)/libsystematics.so,0755)
@@ -167,7 +178,7 @@ install-libs: build-libs
 		--includedir "$(INCLUDEDIR)" \
 		--out "$(DESTDIR)$(PKGCONFIGDIR)"
 
-install-shell: install-libs build-shell
+install-shell: $(INSTALL_SHELL_DEPS)
 	$(call install_atomic,$(ROOT_OUT)/configure-system,$(DESTDIR)$(BINDIR)/configure-system,0755)
 	$(call install_atomic,$(ROOT_OUT)/bwliss-screenshot,$(DESTDIR)$(BINDIR)/bwliss-screenshot,0755)
 	$(call install_atomic,$(ROOT_OUT)/bwliss-files,$(DESTDIR)$(BINDIR)/bwliss-files,0755)
@@ -203,7 +214,7 @@ install-icon-theme:
 		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" "$(DESTDIR)$(DATADIR)/licenses/bwliss/AUTHORS-MacTahoe-icon-theme"; \
 	fi
 
-install-kit: build-kit build-preload install-cursors
+install-kit: $(INSTALL_KIT_DEPS)
 	$(call install_atomic,$(KIT_OUT)/kitwm,$(DESTDIR)$(BINDIR)/kitwm,0755)
 	$(call install_atomic,$(KIT_OUT)/kit-picker,$(DESTDIR)$(BINDIR)/kit-picker,0755)
 	$(call install_atomic,$(KIT_OUT)/talkit,$(DESTDIR)$(BINDIR)/talkit,0755)

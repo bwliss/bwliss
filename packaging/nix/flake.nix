@@ -146,6 +146,7 @@
                 runHook preInstall
                 make SHELL=${pkgs.bash}/bin/bash \
                   CARGO_OFFLINE=1 \
+                  SKIP_BUILD=1 \
                   PROFILE=${profile} \
                   PREFIX="$out" \
                   BINDIR="$out/bin" \

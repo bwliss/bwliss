@@ -68,6 +68,7 @@ package() {
     cd "$pkgname-$pkgver"
     make --no-print-directory \
         CARGO_OFFLINE=1 \
+        SKIP_BUILD=1 \
         PROFILE=release \
         DESTDIR="$pkgdir" \
         PREFIX=/usr \

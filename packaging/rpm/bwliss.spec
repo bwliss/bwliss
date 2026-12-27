@@ -70,6 +70,7 @@ libatomical, libglint, and libsystematics shared libraries.
 %autosetup -n %{name}-%{version}
 
 %build
+RUSTFLAGS="-Copt-level=3 -Cdebuginfo=0 -Ccodegen-units=16 --cap-lints=warn" \
 make \
     CARGO_OFFLINE=1 \
     PROFILE=release \
@@ -84,6 +85,7 @@ make \
 %install
 make \
     CARGO_OFFLINE=1 \
+    SKIP_BUILD=1 \
     PROFILE=release \
     DESTDIR=%{buildroot} \
     PREFIX=%{_prefix} \
