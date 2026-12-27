@@ -3,9 +3,7 @@ set -euo pipefail
 
 assets="$(realpath "$1")"
 version="$2"
-bucket="s3://bwliss-distribution"
 [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]
-: "${R2_ACCOUNT_ID:?}"
 : "${REPOSITORY_GPG_KEY:?}"
 : "${NIX_CACHE_KEY:?}"
 
@@ -90,10 +88,6 @@ for distro in debian ubuntu; do
     )
 done
 
-upload() {
-    aws --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" s3 "$@" --only-show-errors
-}
-
 nix_key="${stage}/nix-key"
 (umask 077; printf '%s' "${NIX_CACHE_KEY}" > "${nix_key}")
 unset NIX_CACHE_KEY
@@ -103,13 +97,5 @@ for arch in x86_64 aarch64; do
         "$(cat "${stage}/repos/nix/${arch}.path")"
 done
 rm -f "${nix_key}"
-upload sync "${stage}/repos/" "${bucket}/repos/" --cache-control no-cache \
-    --exclude '*/dists/*' --exclude '*/repodata/repomd.xml*' \
-    --exclude '*/bwliss.db*' --exclude '*/bwliss.files*' --exclude '*.path'
-upload sync "${stage}/repos/" "${bucket}/repos/" --cache-control no-cache \
-    --exclude '*/InRelease' --exclude '*.path'
-upload sync "${stage}/repos/" "${bucket}/repos/" --cache-control no-cache
-upload sync "${stage}/install/${version}/" "${bucket}/install/${version}/" \
-    --cache-control 'public, max-age=31536000, immutable'
-printf '%s\n' "${version}" > "${stage}/current"
-upload cp "${stage}/current" "${bucket}/install/current" --cache-control no-cache
+# Release assets are immutable; package managers use this signed snapshot locally.
+tar -C "${stage}" -cJf "${assets}/bwliss-repositories.tar.xz" repos

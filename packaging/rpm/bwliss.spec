@@ -8,7 +8,6 @@ URL:            https://git.buwryy.net/bwliss/bwliss
 Source0:        %{name}-%{version}.tar.xz
 
 BuildRequires:  cmake
-BuildRequires:  ninja-build
 BuildRequires:  python3
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
@@ -26,6 +25,7 @@ BuildRequires:  pkgconfig(wayland-server)
 BuildRequires:  pkgconfig(xkbcommon)
 
 %if 0%{?suse_version}
+BuildRequires:  ninja
 BuildRequires:  cargo
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  rust
@@ -35,6 +35,7 @@ Requires:       fontconfig
 Requires:       libvulkan1
 Requires:       python3
 %else
+BuildRequires:  ninja-build
 BuildRequires:  cargo
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  rust

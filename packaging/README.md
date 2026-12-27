@@ -18,12 +18,6 @@ make DESTDIR="$PWD/stage" PREFIX=/usr install
 
 GitHub Actions builds native x86_64 and AArch64 packages for Arch, Fedora, openSUSE Tumbleweed, Debian 13, and Ubuntu 26.04. It also builds both Setup AppImages and both Nix cache archives. Fedora packages target the Fedora version selected by the release container.
 
-The [Release workflow](../.github/workflows/release.yml) uses `VERSION` and `docs/releases/<version>.md`. The [Publish repositories workflow](../.github/workflows/repositories.yml) signs the native repositories, uploads the Nix cache and AppImages, and updates the setup download pointer after the uploads finish.
+The [Release workflow](../.github/workflows/release.yml) signs a package repository snapshot and publishes it alongside the installer on GitHub, then mirrors the assets to Forgejo. Setup downloads from GitHub first and falls back to Forgejo. The installed package manager uses the local snapshot; run setup again to refresh it.
 
-For the public package host, the workflow uses `R2_ACCOUNT_ID` as a repository variable and `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `REPOSITORY_GPG_KEY`, and `NIX_CACHE_KEY` as secrets. Scope R2 credentials to the `bwliss-distribution` bucket. Store an ASCII-armoured GPG signing key and a Nix cache signing key named `bwliss.buwryy.net-1`. Deploy the bucket binding with `wrangler deploy --config packaging/cloudflare/wrangler.toml --env live` after creating the bucket.
-
-On NixOS, import the package flake’s `nixosModules.default` and set `programs.bwliss.enable = true` to register the login session and fonts. Use a complete source archive that includes the component repos.
-
-## Licenses
-
-The package installs component licenses and the bundled font notices under `share/licenses/bwliss`. The component repositories carry the full license terms.
+The workflow uses `REPOSITORY_GPG_KEY` and `NIX_CACHE_KEY` as secrets. The short setup URL is served by the Cloudflare Worker, which stores no binaries.

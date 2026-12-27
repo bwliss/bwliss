@@ -20,7 +20,3 @@ directory = "./assets"
 binding = "ASSETS"
 html_handling = "none"
 run_worker_first = true
-
-[[env.live.r2_buckets]]
-binding = "DISTRIBUTION"
-bucket_name = "bwliss-distribution"

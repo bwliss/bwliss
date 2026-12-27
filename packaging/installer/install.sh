@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo='https://bwliss.buwryy.net/repos'
+repo="file:///var/lib/bwliss/repositories/repos"
 export PATH='/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin'
 
 detect() {
@@ -30,7 +30,7 @@ detect() {
 }
 
 fetch() {
-    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$2"
+    cp "${1#file://}" "$2"
 }
 
 write_config() {
@@ -62,6 +62,27 @@ case "${arch}" in
     x86_64|aarch64) ;;
     *) printf 'Unsupported architecture %s\n' "${arch}" >&2; exit 1 ;;
 esac
+
+download_release() {
+    local file="$1" base
+    for base in 'https://github.com/bwliss/bwliss/releases/latest/download' \
+        'https://git.buwryy.net/bwliss/bwliss/releases/latest/download'; do
+        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${file}" -o "${workspace}/${file}"; then return 0; fi
+    done
+    return 1
+}
+download_release bwliss-repositories.tar.xz
+download_release SHA256SUMS.txt
+(cd "${workspace}" && grep -F '  bwliss-repositories.tar.xz' SHA256SUMS.txt | sha256sum -c -)
+install -d -m 0755 /var/lib/bwliss
+mkdir -m 0755 "${workspace}/snapshot"
+tar -C "${workspace}/snapshot" -xf "${workspace}/bwliss-repositories.tar.xz"
+test -f "${workspace}/snapshot/repos/repo-key.asc"
+# Keep the previous snapshot if a later step fails; downloads are never unpacked over it.
+rm -rf /var/lib/bwliss/repositories.old
+if [[ -d /var/lib/bwliss/repositories ]]; then mv /var/lib/bwliss/repositories /var/lib/bwliss/repositories.old; fi
+mv "${workspace}/snapshot" /var/lib/bwliss/repositories
+rm -rf /var/lib/bwliss/repositories.old
 
 packages=(bwliss)
 with_xwayland="${2:-false}"

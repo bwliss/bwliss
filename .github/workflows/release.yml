@@ -587,6 +587,22 @@ jobs:
           done
           rm -rf reuse-*
           ls -lh dist
+      - name: Install repository signing tools
+        if: ${{ inputs.publish_repositories }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm gpg pacman-package-manager
+      - uses: cachix/install-nix-action@v31
+        if: ${{ inputs.publish_repositories }}
+        with:
+          extra_nix_config: experimental-features = nix-command
+      - name: Build signed repository snapshot
+        if: ${{ inputs.publish_repositories }}
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          REPOSITORY_GPG_KEY: ${{ secrets.REPOSITORY_GPG_KEY }}
+          NIX_CACHE_KEY: ${{ secrets.NIX_CACHE_KEY }}
+        run: bash packaging/scripts/publish-repositories.sh dist "$VERSION"
       - name: Check selected artifacts and write checksums
         env:
           VERSION: ${{ needs.validate.outputs.version }}
@@ -728,12 +744,3 @@ jobs:
               exit 1
             fi
           done
-
-  publish-repositories:
-    name: Publish package repositories and setup
-    if: ${{ inputs.publish_repositories }}
-    needs: [validate, release]
-    uses: ./.github/workflows/repositories.yml
-    with:
-      version: ${{ needs.validate.outputs.version }}
-    secrets: inherit
