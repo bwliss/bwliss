@@ -78,15 +78,16 @@ resolve_latest_tag() {
         tag="$(printf '%s' "${json}" | python3 -c '
 import json, re, sys
 pat = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
+want = sys.argv[1]
 for rel in json.load(sys.stdin):
     if rel.get("draft"):
         continue
     name = rel.get("tag_name", "")
     assets = {a.get("name", "") for a in rel.get("assets", [])}
-    if pat.match(name) and {"bwliss-repositories.tar.xz", "SHA256SUMS.txt"} <= assets:
+    if pat.match(name) and "SHA256SUMS.txt" in assets and (want in assets or "bwliss-repositories.tar.xz" in assets):
         print(name)
         break
-' 2>/dev/null)" || return 1
+' "bwliss-repo-${platform}-${arch}.tar" 2>/dev/null)" || return 1
     else
         tag="$(printf '%s' "${json}" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?"' | head -n 1 | sed -E 's/.*"(v[^"]+)"$/\1/')" || return 1
     fi

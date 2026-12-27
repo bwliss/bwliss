@@ -611,10 +611,15 @@ jobs:
           BUILD_RPM: ${{ inputs.build_rpm }}
           BUILD_DEB: ${{ inputs.build_deb }}
           BUILD_NIX: ${{ inputs.build_nix }}
+          PUBLISH_REPOS: ${{ inputs.publish_repositories }}
           REUSE_RUN: ${{ inputs.reuse_run }}
         run: |
           set -euo pipefail
           rm -f "dist/bwliss-$VERSION.tar.xz" "dist/bwliss-$PKG_VERSION.tar.xz"
+          if [ "$PUBLISH_REPOS" = "true" ]; then
+            # Signed per-distro/arch repo tarballs replace raw unsigned packages.
+            rm -f dist/*.pkg.tar.zst dist/*.rpm dist/*.deb dist/*-nix.tar.xz
+          fi
           ls -lh dist
           test -n "$(find dist -maxdepth 1 -type f -print -quit)"
 
@@ -630,37 +635,32 @@ jobs:
             fi
           }
 
-          maybe_require "$BUILD_ARCH" "bwliss-$PKG_VERSION-1-x86_64.pkg.tar.zst"
-          maybe_require "$BUILD_ARCH" "bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
-          maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.x86_64.rpm"
-          maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.aarch64.rpm"
-          maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.x86_64.rpm"
-          maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.aarch64.rpm"
-          for distro in debian ubuntu; do
-            for arch in amd64 arm64; do
-              maybe_require "$BUILD_DEB" "$distro-bwliss_${VERSION}-1_$arch.deb"
+          if [ "$PUBLISH_REPOS" = "true" ]; then
+            for distro in arch fedora opensuse debian ubuntu nix; do
+              for arch in x86_64 aarch64; do
+                require "bwliss-repo-${distro}-${arch}.tar"
+              done
             done
-          done
+          else
+            maybe_require "$BUILD_ARCH" "bwliss-$PKG_VERSION-1-x86_64.pkg.tar.zst"
+            maybe_require "$BUILD_ARCH" "bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
+            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.x86_64.rpm"
+            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.aarch64.rpm"
+            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.x86_64.rpm"
+            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.aarch64.rpm"
+            for distro in debian ubuntu; do
+              for arch in amd64 arm64; do
+                maybe_require "$BUILD_DEB" "$distro-bwliss_${VERSION}-1_$arch.deb"
+              done
+            done
+            maybe_require "$BUILD_NIX" "bwliss-$VERSION-x86_64-nix.tar.xz"
+            maybe_require "$BUILD_NIX" "bwliss-$VERSION-aarch64-nix.tar.xz"
+          fi
           require "Bwliss-Setup-x86_64.AppImage"
           require "Bwliss-Setup-aarch64.AppImage"
-          maybe_require "$BUILD_NIX" "bwliss-$VERSION-x86_64-nix.tar.xz"
-          maybe_require "$BUILD_NIX" "bwliss-$VERSION-aarch64-nix.tar.xz"
 
           if [ -n "${REUSE_RUN:-}" ]; then
             echo "reused run ids: $REUSE_RUN"
-            require "bwliss-$PKG_VERSION-1-x86_64.pkg.tar.zst"
-            require "bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
-            require "bwliss-$PKG_VERSION-1*.fc*.x86_64.rpm"
-            require "bwliss-$PKG_VERSION-1*.fc*.aarch64.rpm"
-            require "bwliss-$PKG_VERSION-1*.opensuse.x86_64.rpm"
-            require "bwliss-$PKG_VERSION-1*.opensuse.aarch64.rpm"
-            for distro in debian ubuntu; do
-              for arch in amd64 arm64; do
-                require "$distro-bwliss_${VERSION}-1_$arch.deb"
-              done
-            done
-            require "bwliss-$VERSION-x86_64-nix.tar.xz"
-            require "bwliss-$VERSION-aarch64-nix.tar.xz"
           fi
 
           (cd dist && sha256sum * > SHA256SUMS.txt)
@@ -736,8 +736,12 @@ jobs:
             status=$(curl -sS -o /tmp/forgejo-asset.json -w '%{http_code}' \
               -X POST -H "$auth" -F "attachment=@$file" \
               "$api/releases/$release_id/assets")
+            if [ "$status" = "413" ]; then
+              echo "::warning::skipped Forgejo mirror for $name (413 Payload Too Large via Cloudflare proxy)"
+              continue
+            fi
             if [ "$status" != "201" ]; then
-              echo "failed to upload $name to Forgejo"
+              echo "failed to upload $name to Forgejo (HTTP $status)"
               cat /tmp/forgejo-asset.json
               exit 1
             fi

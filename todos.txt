@@ -4,3 +4,5 @@
 - [x] optional titlebar on bottom of window
 - [x] make libatomical handle more of the threading and handle all timers
 - [ ] greetd using kitwm & our widgets, derived from lockscreen
+- [x] install MacTahoe as `Bwliss-MacTahoe` (prefixed to avoid conflicts with existing packages that own `MacTahoe`)
+- [x] fix the installer (general cleanup/fixes)

@@ -270,9 +270,11 @@ fn fetch_releases_from(url: &str) -> Result<Vec<ReleaseOption>, String> {
             .and_then(serde_json::Value::as_array)
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        let has_repos = assets
-            .iter()
-            .any(|a| a.get("name").and_then(serde_json::Value::as_str) == Some("bwliss-repositories.tar.xz"));
+        let has_repos = assets.iter().any(|a| {
+            let name = a.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
+            name == "bwliss-repositories.tar.xz"
+                || (name.starts_with("bwliss-repo-") && name.ends_with(".tar"))
+        });
         let has_sums = assets
             .iter()
             .any(|a| a.get("name").and_then(serde_json::Value::as_str) == Some("SHA256SUMS.txt"));
@@ -2633,6 +2635,16 @@ fn handle_event(event: Event, setup: &mut Setup, pending_motion: &mut Option<(f3
             setup.password.sync_beads(now_ms);
         }
         Event::KeyDown {
+            keycode: Some(Keycode::U),
+            keymod,
+            ..
+        } if setup.has_password() && keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) => {
+            setup.password.clear();
+            let now_ms = setup.now_ms();
+            setup.password.sync_beads(now_ms);
+            setup.password.reset_caret_blink(now_ms);
+        }
+        Event::KeyDown {
             keycode: Some(Keycode::Backspace),
             keymod,
             ..
@@ -2655,27 +2667,39 @@ fn handle_event(event: Event, setup: &mut Setup, pending_motion: &mut Option<(f3
         }
         Event::KeyDown {
             keycode: Some(Keycode::Left),
+            keymod,
             ..
         } if setup.has_password() => {
-            setup.password.move_left(false);
+            setup
+                .password
+                .move_left(keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD));
         }
         Event::KeyDown {
             keycode: Some(Keycode::Right),
+            keymod,
             ..
         } if setup.has_password() => {
-            setup.password.move_right(false);
+            setup
+                .password
+                .move_right(keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD));
         }
         Event::KeyDown {
             keycode: Some(Keycode::Home),
+            keymod,
             ..
         } if setup.has_password() => {
-            setup.password.move_home(false);
+            setup
+                .password
+                .move_home(keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD));
         }
         Event::KeyDown {
             keycode: Some(Keycode::End),
+            keymod,
             ..
         } if setup.has_password() => {
-            setup.password.move_end(false);
+            setup
+                .password
+                .move_end(keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD));
         }
         Event::KeyDown {
             keycode: Some(Keycode::Space),

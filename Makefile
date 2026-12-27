@@ -59,6 +59,9 @@ define install_atomic
 		tmp="$$(mktemp "$(2).XXXXXX")"; \
 		trap 'rm -f "$$tmp"' EXIT; \
 		install -m $(3) "$(1)" "$$tmp"; \
+		if [[ "$(PROFILE)" == release && "$(3)" == 0755 ]] && command -v strip >/dev/null 2>&1; then \
+			strip --strip-unneeded "$$tmp" >/dev/null 2>&1 || true; \
+		fi; \
 		mv -fT "$$tmp" "$(2)"; \
 		echo "installed $(2)"; \
 	fi
@@ -180,7 +183,7 @@ install-cursors:
 	fi
 
 install-icon-theme:
-	@for theme in MacTahoe MacTahoe-dark; do \
+	@for theme in Bwliss-MacTahoe Bwliss-MacTahoe-dark; do \
 		if [[ -d "$(ROOT_DIR)/packaging/share/icons/$$theme" ]]; then \
 			install -d "$(DESTDIR)$(DATADIR)/icons"; \
 			rm -rf "$(DESTDIR)$(DATADIR)/icons/$$theme"; \
@@ -191,13 +194,13 @@ install-icon-theme:
 			echo "installed $(DESTDIR)$(DATADIR)/icons/$$theme"; \
 		fi; \
 	done
-	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/COPYING" ]]; then \
+	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/COPYING" ]]; then \
 		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
-		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/COPYING" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-MacTahoe-icon-theme"; \
+		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/COPYING" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-MacTahoe-icon-theme"; \
 	fi
-	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/AUTHORS" ]]; then \
+	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" ]]; then \
 		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
-		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/AUTHORS" "$(DESTDIR)$(DATADIR)/licenses/bwliss/AUTHORS-MacTahoe-icon-theme"; \
+		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" "$(DESTDIR)$(DATADIR)/licenses/bwliss/AUTHORS-MacTahoe-icon-theme"; \
 	fi
 
 install-kit: build-kit build-preload install-cursors

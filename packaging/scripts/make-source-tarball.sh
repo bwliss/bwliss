@@ -89,7 +89,7 @@ if [[ "${vendor}" -eq 1 ]]; then
     vendor_tree "${dest}/kit/preload/kit-gtk-nocsd"
 
     mactahoe_rev="839848b9a8a38a92a6936e30c4abe35cc6f2546d"
-    echo "==> bundling MacTahoe-dark icon theme (${mactahoe_rev:0:12})"
+    echo "==> bundling Bwliss-MacTahoe-dark icon theme (${mactahoe_rev:0:12})"
     mkdir -p "${stage}/mactahoe" "${stage}/shim" "${dest}/packaging/share/icons"
     cat > "${stage}/shim/gtk-update-icon-cache" <<'SHIM'
 #!/usr/bin/env bash
@@ -101,11 +101,11 @@ SHIM
         -o "${stage}/mactahoe.tar.gz"
     tar -C "${stage}/mactahoe" --strip-components=1 -xzf "${stage}/mactahoe.tar.gz"
     PATH="${stage}/shim:${PATH}" bash "${stage}/mactahoe/install.sh" \
-        -d "${dest}/packaging/share/icons" -n MacTahoe -t default
+        -d "${dest}/packaging/share/icons" -n Bwliss-MacTahoe -t default
     rm -rf \
-        "${dest}/packaging/share/icons/MacTahoe-light" \
-        "${dest}/packaging/share/icons"/MacTahoe*/cursors* \
-        "${dest}/packaging/share/icons"/MacTahoe*/icon-theme.cache
+        "${dest}/packaging/share/icons/Bwliss-MacTahoe-light" \
+        "${dest}/packaging/share/icons"/Bwliss-MacTahoe*/cursors* \
+        "${dest}/packaging/share/icons"/Bwliss-MacTahoe*/icon-theme.cache
 fi
 
 mkdir -p "${outdir}"

@@ -126,8 +126,8 @@ make \
 %{_datadir}/icons/hicolor/scalable/apps/bwliss-files.svg
 %{_datadir}/icons/hicolor/scalable/apps/configure-system.svg
 %{_datadir}/icons/aosp-cursors
-%{_datadir}/icons/MacTahoe
-%{_datadir}/icons/MacTahoe-dark
+%{_datadir}/icons/Bwliss-MacTahoe
+%{_datadir}/icons/Bwliss-MacTahoe-dark
 %dir %{_datadir}/fonts/bwliss
 %{_datadir}/fonts/bwliss/*
 %dir %{_datadir}/bwliss/defaults
