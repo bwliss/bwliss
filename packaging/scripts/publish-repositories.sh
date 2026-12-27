@@ -23,6 +23,26 @@ sign() {
     gpg --batch --yes --local-user "${fingerprint}" --detach-sign "$1"
 }
 
+run_repo_add() {
+    local repo_dir="$1"
+    shift
+    if [[ -r /usr/share/makepkg/util/parseopts.sh ]]; then
+        (cd "${repo_dir}" && repo-add --sign --key "${fingerprint}" bwliss.db.tar.gz "$@")
+    else
+        docker run --rm --user "$(id -u):$(id -g)" -v "${repo_dir}:/repo" -w /repo \
+            archlinux:latest repo-add bwliss.db.tar.gz "$@"
+        (
+            cd "${repo_dir}"
+            for db in bwliss.db.tar.gz bwliss.files.tar.gz; do
+                [[ -e "${db}" ]] || continue
+                sign "${db}"
+                local link="${db%.tar.gz}"
+                ln -sf "${db}.sig" "${link}.sig"
+            done
+        )
+    fi
+}
+
 for arch in x86_64 aarch64; do
     arch_repo="${stage}/repos/arch/${arch}"
     install -d "${arch_repo}"
@@ -31,7 +51,7 @@ for arch in x86_64 aarch64; do
         cd "${arch_repo}"
         packages=(bwliss-*.pkg.tar.zst)
         for package in "${packages[@]}"; do sign "${package}"; done
-        repo-add --sign --key "${fingerprint}" bwliss.db.tar.gz "${packages[@]}"
+        run_repo_add "${arch_repo}" "${packages[@]}"
     )
 
     for distro in fedora opensuse; do
