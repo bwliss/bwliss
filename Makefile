@@ -66,7 +66,7 @@ endef
 
 .PHONY: all build build-debug build-libs build-shell build-workspace build-kit build-preload \
         check test test-workspace test-kit test-preload clippy pkgconfig dist \
-        install install-libs install-shell install-kit install-cursors install-desktop install-fonts \
+        install install-libs install-shell install-kit install-cursors install-icon-theme install-desktop install-fonts \
         install-defaults install-wallpapers install-licenses \
         install-portal uninstall-portal restart status clean help
 
@@ -179,6 +179,27 @@ install-cursors:
 		echo "installed $(DESTDIR)$(DATADIR)/icons/aosp-cursors"; \
 	fi
 
+install-icon-theme:
+	@for theme in MacTahoe MacTahoe-dark; do \
+		if [[ -d "$(ROOT_DIR)/packaging/share/icons/$$theme" ]]; then \
+			install -d "$(DESTDIR)$(DATADIR)/icons"; \
+			rm -rf "$(DESTDIR)$(DATADIR)/icons/$$theme"; \
+			cp -a "$(ROOT_DIR)/packaging/share/icons/$$theme" "$(DESTDIR)$(DATADIR)/icons/$$theme"; \
+			if [[ -z "$(DESTDIR)" && "$(PREFIX)" != /nix/* ]] && command -v gtk-update-icon-cache >/dev/null 2>&1; then \
+				gtk-update-icon-cache -f -t "$(DATADIR)/icons/$$theme" >/dev/null 2>&1 || true; \
+			fi; \
+			echo "installed $(DESTDIR)$(DATADIR)/icons/$$theme"; \
+		fi; \
+	done
+	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/COPYING" ]]; then \
+		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
+		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/COPYING" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-MacTahoe-icon-theme"; \
+	fi
+	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/AUTHORS" ]]; then \
+		install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss"; \
+		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/MacTahoe-dark/AUTHORS" "$(DESTDIR)$(DATADIR)/licenses/bwliss/AUTHORS-MacTahoe-icon-theme"; \
+	fi
+
 install-kit: build-kit build-preload install-cursors
 	$(call install_atomic,$(KIT_OUT)/kitwm,$(DESTDIR)$(BINDIR)/kitwm,0755)
 	$(call install_atomic,$(KIT_OUT)/kit-picker,$(DESTDIR)$(BINDIR)/kit-picker,0755)
@@ -249,7 +270,7 @@ install-licenses:
 		install -m 0644 "$(ROOT_DIR)/$$repo/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss/LICENSE-$$repo"; \
 	done
 
-install: install-shell install-kit install-desktop install-fonts install-defaults install-wallpapers install-licenses
+install: install-shell install-kit install-icon-theme install-desktop install-fonts install-defaults install-wallpapers install-licenses
 
 install-portal: install-shell
 	"$(BINDIR)/bwliss-files" --portal
