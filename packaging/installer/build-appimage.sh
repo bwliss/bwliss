@@ -22,8 +22,9 @@ appdir="${stage}/BwlissSetup.AppDir"
 install -D -m 0755 "${CARGO_TARGET_DIR}/release/bwliss-setup" "${appdir}/AppRun"
 rsvg-convert -w 256 -h 256 Bwliss-Shell/assets/branding/bwliss-icon.svg -o "${appdir}/bwliss-setup.png"
 ln -s bwliss-setup.png "${appdir}/.DirIcon"
-install -d "${appdir}/licenses"
+install -d "${appdir}/licenses" "${appdir}/share/fonts/bwliss"
 install -m 0644 libglint/LICENSE libglint/assets/fonts/{OFL-*,MaterialSymbols-LICENSE.txt} "${appdir}/licenses/"
+install -m 0644 libglint/assets/fonts/MaterialSymbolsRounded.ttf "${appdir}/share/fonts/bwliss/"
 cat > "${appdir}/bwliss-setup.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
