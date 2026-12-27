@@ -226,7 +226,7 @@ install-fonts:
 	cd "$(ROOT_DIR)/libglint/assets/fonts" && \
 		install -m 0644 $(FONT_FILES) "$(DESTDIR)$(DATADIR)/fonts/bwliss/" && \
 		install -m 0644 $(FONT_NOTICES) "$(DESTDIR)$(DATADIR)/licenses/bwliss/"
-	@if [[ -z "$(DESTDIR)" ]] && command -v fc-cache >/dev/null 2>&1; then \
+	@if [[ -z "$(DESTDIR)" && "$(PREFIX)" != /nix/* ]] && command -v fc-cache >/dev/null 2>&1; then \
 		fc-cache -f "$(DATADIR)/fonts/bwliss"; \
 	fi
 
