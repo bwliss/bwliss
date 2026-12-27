@@ -1,6 +1,6 @@
 <p align="center"><img src="https://git.buwryy.net/bwliss/Bwliss-Shell/raw/branch/main/assets/branding/bwliss-icon.svg" width="128" alt=""></p>
 <h1 align="center">Bwliss</h1>
-<p align="center">A Wayland desktop built around KitWM.</p>
+<p align="center">A blazingly fast, yet beautiful desktop for KitWM.</p>
 
 <p align="center">
   <a href="https://github.com/bwliss/bwliss/blob/main/VERSION">
@@ -10,10 +10,7 @@
     </picture>
   </a>
   <a href="https://github.com/bwliss/bwliss/actions/workflows/ci.yml">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/CI-GitHub%20Actions.svg?variant=secondary&size=sm&mode=dark&logo=githubactions">
-      <img alt="CI" src="https://shieldcn.dev/badge/CI-GitHub%20Actions.svg?variant=secondary&size=sm&mode=light&logo=githubactions">
-    </picture>
+    <img alt="GitHub Actions CI" src="https://github.com/bwliss/bwliss/actions/workflows/ci.yml/badge.svg?branch=main">
   </a>
   <a href="#licenses">
     <picture>
@@ -48,7 +45,3 @@ Use Rust 1.100 or later. See [packaging](packaging/README.md) for system depende
 ## Licenses
 
 Bwliss ships components under MPL-2.0, GPL-3.0-or-later, Apache-2.0, MIT, and BSD-3-Clause. The [package notes](packaging/README.md) link to the component licenses.
-
-for inquiries, contact hello@buwryy.net
-
-<p align="center">made with ♡ by <a href="https://github.com/buwryme">buwryme</a></p>
