@@ -53,16 +53,19 @@ for arch in x86_64 aarch64; do
         for package in "${packages[@]}"; do sign "${package}"; done
         run_repo_add "${arch_repo}" "${packages[@]}"
     )
+    tar -C "${stage}" -cf "${assets}/bwliss-repo-arch-${arch}.tar" repos/repo-key.asc "repos/arch/${arch}"
 
     for distro in fedora opensuse; do
         if [[ "${distro}" == fedora ]]; then
             packages=("${assets}/"bwliss-*.fc*."${arch}".rpm)
             suffix="$(basename "${packages[0]}" | sed -E 's/.*\.fc([0-9]+)\..*/\1/')"
             [[ "${suffix}" =~ ^[0-9]+$ ]]
-            rpm_repo="${stage}/repos/rpm/fedora/${suffix}/${arch}"
+            rpm_rel="repos/rpm/fedora/${suffix}/${arch}"
+            rpm_repo="${stage}/${rpm_rel}"
         else
             packages=("${assets}/"bwliss-*.opensuse."${arch}".rpm)
-            rpm_repo="${stage}/repos/rpm/opensuse/${arch}"
+            rpm_rel="repos/rpm/opensuse/${arch}"
+            rpm_repo="${stage}/${rpm_rel}"
         fi
         install -d "${rpm_repo}"
         cp "${packages[@]}" "${rpm_repo}/"
@@ -70,6 +73,7 @@ for arch in x86_64 aarch64; do
             --define "_gpg_name ${fingerprint}" "${rpm_repo}/"*.rpm
         createrepo_c "${rpm_repo}"
         gpg --batch --yes --armor --local-user "${fingerprint}" --detach-sign "${rpm_repo}/repodata/repomd.xml"
+        tar -C "${stage}" -cf "${assets}/bwliss-repo-${distro}-${arch}.tar" repos/repo-key.asc "${rpm_rel}"
     done
 
     install_path="${stage}/install/${version}"
@@ -77,47 +81,53 @@ for arch in x86_64 aarch64; do
     install -m 0644 "${assets}/Bwliss-Setup-${arch}.AppImage" "${install_path}/"
     (cd "${install_path}" && sha256sum "Bwliss-Setup-${arch}.AppImage" > "Bwliss-Setup-${arch}.AppImage.sha256")
 
-    install -d "${stage}/repos/nix"
-    tar -C "${stage}/repos/nix" -xf "${assets}/bwliss-${version}-${arch}-nix.tar.xz"
-    test -s "${stage}/repos/nix/${arch}.path"
+    nix_stage="${stage}/nix-${arch}/repos/nix"
+    install -d "${nix_stage}"
+    tar -C "${nix_stage}" -xf "${assets}/bwliss-${version}-${arch}-nix.tar.xz"
+    test -s "${nix_stage}/${arch}.path"
+    cp "${stage}/repos/repo-key.asc" "${stage}/nix-${arch}/repos/repo-key.asc"
 done
 
 for distro in debian ubuntu; do
-    apt_repo="${stage}/repos/apt/${distro}"
-    install -d "${apt_repo}/pool/main/b/bwliss"
-    cp "${assets}/${distro}-"bwliss_*.deb "${apt_repo}/pool/main/b/bwliss/"
-    (
-        cd "${apt_repo}"
-        for arch in amd64 arm64; do
-            index="dists/stable/main/binary-${arch}"
+    for deb_arch in amd64 arm64; do
+        out_arch="x86_64"
+        if [[ "${deb_arch}" == arm64 ]]; then out_arch="aarch64"; fi
+        apt_stage="${stage}/apt-${distro}-${out_arch}"
+        apt_repo="${apt_stage}/repos/apt/${distro}"
+        install -d "${apt_repo}/pool/main/b/bwliss"
+        cp "${assets}/${distro}-"bwliss_*"_${deb_arch}.deb" "${apt_repo}/pool/main/b/bwliss/"
+        (
+            cd "${apt_repo}"
+            index="dists/stable/main/binary-${deb_arch}"
             install -d "${index}"
-            apt-ftparchive --arch "${arch}" packages pool > "${index}/Packages"
+            apt-ftparchive --arch "${deb_arch}" packages pool > "${index}/Packages"
             test -s "${index}/Packages"
             gzip -n -c "${index}/Packages" > "${index}/Packages.gz"
-        done
-        apt-ftparchive -o APT::FTPArchive::Release::Origin=Bwliss \
-            -o APT::FTPArchive::Release::Label=Bwliss \
-            -o APT::FTPArchive::Release::Suite=stable \
-            -o APT::FTPArchive::Release::Codename=stable \
-            -o 'APT::FTPArchive::Release::Architectures=amd64 arm64' \
-            -o APT::FTPArchive::Release::Components=main \
-            release dists/stable > Release
-        mv Release dists/stable/Release
-        gpg --batch --yes --local-user "${fingerprint}" --clearsign \
-            -o dists/stable/InRelease dists/stable/Release
-    )
+            apt-ftparchive -o APT::FTPArchive::Release::Origin=Bwliss \
+                -o APT::FTPArchive::Release::Label=Bwliss \
+                -o APT::FTPArchive::Release::Suite=stable \
+                -o APT::FTPArchive::Release::Codename=stable \
+                -o "APT::FTPArchive::Release::Architectures=${deb_arch}" \
+                -o APT::FTPArchive::Release::Components=main \
+                release dists/stable > Release
+            mv Release dists/stable/Release
+            gpg --batch --yes --local-user "${fingerprint}" --clearsign \
+                -o dists/stable/InRelease dists/stable/Release
+        )
+        cp "${stage}/repos/repo-key.asc" "${apt_stage}/repos/repo-key.asc"
+        tar -C "${apt_stage}" -cf "${assets}/bwliss-repo-${distro}-${out_arch}.tar" repos
+    done
 done
 
 nix_key="${stage}/nix-key"
 (umask 077; printf '%s' "${NIX_CACHE_KEY}" > "${nix_key}")
 unset NIX_CACHE_KEY
-nix key convert-secret-to-public < "${nix_key}" > "${stage}/repos/nix/cache.pub"
 for arch in x86_64 aarch64; do
-    nix store sign --store "file://${stage}/repos/nix" --recursive --key-file "${nix_key}" \
-        "$(cat "${stage}/repos/nix/${arch}.path")"
+    nix_stage="${stage}/nix-${arch}/repos/nix"
+    nix key convert-secret-to-public < "${nix_key}" > "${nix_stage}/cache.pub"
+    nix store sign --store "file://${nix_stage}" --recursive --key-file "${nix_key}" \
+        "$(cat "${nix_stage}/${arch}.path")"
+    tar -C "${stage}/nix-${arch}" -cf "${assets}/bwliss-repo-nix-${arch}.tar" repos
 done
 rm -f "${nix_key}"
-# Keep each snapshot archive under GitHub's 2 GiB per-asset limit.
-XZ_OPT=-1 tar -C "${stage}" --exclude='repos/nix' -cJf "${assets}/bwliss-repositories.tar.xz" repos
-XZ_OPT=-1 tar -C "${stage}" -cJf "${assets}/bwliss-repositories-nix.tar.xz" repos/repo-key.asc repos/nix
-ls -lh "${assets}/bwliss-repositories"*.tar.xz
+ls -lh "${assets}/bwliss-repo-"*.tar

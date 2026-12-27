@@ -134,11 +134,14 @@ download_release_pair() {
     return 1
 }
 printf 'BWLISS_STAGE:downloading\n'
-repo_archive="bwliss-repositories.tar.xz"
-if [[ "${platform}" == nix ]]; then
-    repo_archive="bwliss-repositories-nix.tar.xz"
+repo_archive="bwliss-repo-${platform}-${arch}.tar"
+if ! download_release_pair "${repo_archive}" SHA256SUMS.txt "${selected_tag}"; then
+    repo_archive="bwliss-repositories.tar.xz"
+    if [[ "${platform}" == nix ]]; then
+        repo_archive="bwliss-repositories-nix.tar.xz"
+    fi
+    download_release_pair "${repo_archive}" SHA256SUMS.txt "${selected_tag}"
 fi
-download_release_pair "${repo_archive}" SHA256SUMS.txt "${selected_tag}"
 printf 'BWLISS_STAGE:verifying\n'
 install -d -m 0755 /var/lib/bwliss
 mkdir -m 0755 "${workspace}/snapshot"
