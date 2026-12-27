@@ -123,8 +123,8 @@ make \
 %{_datadir}/applications/bwliss-files.desktop
 %{_datadir}/applications/bwliss-settings.desktop
 %{_datadir}/applications/bwliss-screenshot.desktop
-%{_datadir}/icons/hicolor/scalable/apps/bwliss-files.svg
-%{_datadir}/icons/hicolor/scalable/apps/configure-system.svg
+%{_datadir}/icons/hicolor/scalable/apps/net.buwryy.bwliss-files.svg
+%{_datadir}/icons/hicolor/scalable/apps/net.buwryy.configure-system.svg
 %{_datadir}/icons/aosp-cursors
 %{_datadir}/icons/Bwliss-MacTahoe
 %{_datadir}/icons/Bwliss-MacTahoe-dark
