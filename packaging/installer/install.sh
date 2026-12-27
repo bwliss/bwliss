@@ -159,22 +159,16 @@ packages=(bwliss)
 with_xwayland="${2:-false}"
 case "${platform}" in
     arch)
-        fetch "${repo}/repo-key.asc" "${workspace}/repo-key.asc"
-        fingerprint="$(gpg --batch --with-colons --show-keys "${workspace}/repo-key.asc"             | awk -F: '$1 == "fpr" && !seen++ { print $10 }')"
-        [[ "${fingerprint}" =~ ^[A-F0-9]{40}$ ]]
-        pacman-key --add "${workspace}/repo-key.asc"
-        pacman-key --lsign-key "${fingerprint}"
-        install -d -m 0755 /etc/pacman.d
-        write_config /etc/pacman.d/bwliss.conf 0644 <<CONFIG
-[bwliss]
-Server = ${repo}/arch/\$arch
-SigLevel = Required
-CONFIG
-        if ! grep -Fxq 'Include = /etc/pacman.d/bwliss.conf' /etc/pacman.conf; then
-            printf '\nInclude = /etc/pacman.d/bwliss.conf\n' >> /etc/pacman.conf
+        rm -f /var/cache/pacman/pkg/bwliss-*.pkg.tar.zst /var/cache/pacman/pkg/bwliss-*.pkg.tar.zst.sig
+        pkg="$(find /var/lib/bwliss/repositories/repos/arch/"${arch}" -maxdepth 1 -name 'bwliss-*.pkg.tar.zst' -print -quit)"
+        if [[ -z "${pkg}" || ! -f "${pkg}" ]]; then
+            printf 'Could not find Bwliss Arch package in /var/lib/bwliss/repositories/repos/arch/%s.\n' "${arch}" >&2
+            exit 1
         fi
-        if [[ "${with_xwayland}" == true ]]; then packages+=(xorg-xwayland); fi
-        pacman -Sy --needed --noconfirm "${packages[@]}"
+        if [[ "${with_xwayland}" == true ]]; then
+            pacman -Sy --needed --noconfirm xorg-xwayland
+        fi
+        pacman -U --needed --noconfirm "${pkg}"
         ;;
     fedora|opensuse)
         case "${platform}" in
