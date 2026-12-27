@@ -229,7 +229,7 @@ jobs:
         run: |
           set -euo pipefail
           pacman -S --noconfirm --needed \
-            base-devel rust cargo pkgconf make xz cmake ninja \
+            base-devel rust cargo pkgconf make xz git cmake ninja \
             wayland wayland-protocols libxkbcommon pam mesa libdrm \
             libinput seatd systemd-libs sdl3 vulkan-headers vulkan-icd-loader \
             fontconfig dbus python
@@ -280,7 +280,7 @@ jobs:
                 pacman-key --populate archlinuxarm
               fi
               pacman --disable-sandbox -Syu --noconfirm --needed \
-                base-devel rust cargo pkgconf make xz cmake ninja \
+                base-devel rust cargo pkgconf make xz git cmake ninja \
                 wayland wayland-protocols libxkbcommon pam mesa libdrm \
                 libinput seatd systemd-libs sdl3 vulkan-headers vulkan-icd-loader \
                 fontconfig dbus python
