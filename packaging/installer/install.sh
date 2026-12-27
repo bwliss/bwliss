@@ -63,21 +63,79 @@ case "${arch}" in
     *) printf 'Unsupported architecture %s\n' "${arch}" >&2; exit 1 ;;
 esac
 
+selected_tag="${3:-}"
+if [[ -n "${selected_tag}" && "${selected_tag}" != "latest" ]]; then
+    if [[ ! "${selected_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+([.][a-z0-9]+)*)?$ ]]; then
+        printf 'Invalid release version tag: %s\n' "${selected_tag}" >&2
+        exit 1
+    fi
+fi
+
+resolve_latest_tag() {
+    local api="$1" json tag
+    json="$(curl --proto '=https' --proto-redir '=https' -fsSL --max-time 10 -H 'Accept: application/json' "${api}" 2>/dev/null)" || return 1
+    if command -v python3 >/dev/null; then
+        tag="$(printf '%s' "${json}" | python3 -c '
+import json, re, sys
+pat = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
+for rel in json.load(sys.stdin):
+    if rel.get("draft"):
+        continue
+    name = rel.get("tag_name", "")
+    assets = {a.get("name", "") for a in rel.get("assets", [])}
+    if pat.match(name) and {"bwliss-repositories.tar.xz", "SHA256SUMS.txt"} <= assets:
+        print(name)
+        break
+' 2>/dev/null)" || return 1
+    else
+        tag="$(printf '%s' "${json}" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?"' | head -n 1 | sed -E 's/.*"(v[^"]+)"$/\1/')" || return 1
+    fi
+    [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+([.][a-z0-9]+)*)?$ ]] || return 1
+    printf '%s\n' "${tag}"
+}
+
 download_release_pair() {
-    local asset="$1" manifest="$2" base
-    for base in 'https://github.com/bwliss/bwliss/releases/latest/download' \
-        'https://git.buwryy.net/bwliss/bwliss/releases/latest/download'; do
+    local asset="$1" manifest="$2" tag="$3" base resolved
+    local -a hosts=(
+        'https://github.com/bwliss/bwliss'
+        'https://git.buwryy.net/bwliss/bwliss'
+    )
+    local -a apis=(
+        'https://api.github.com/repos/bwliss/bwliss/releases?per_page=15'
+        'https://git.buwryy.net/api/v1/repos/bwliss/bwliss/releases?limit=15'
+    )
+    local i
+    for i in "${!hosts[@]}"; do
+        base="${hosts[$i]}"
         rm -f "${workspace}/${asset}" "${workspace}/${manifest}"
-        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${asset}" -o "${workspace}/${asset}" &&
-            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${manifest}" -o "${workspace}/${manifest}" &&
-            (cd "${workspace}" && grep -F "  ${asset}" "${manifest}" | sha256sum -c -); then
-            return 0
+        if [[ -n "${tag}" && "${tag}" != "latest" ]]; then
+            if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/download/${tag}/${asset}" -o "${workspace}/${asset}" &&
+                curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/download/${tag}/${manifest}" -o "${workspace}/${manifest}" &&
+                (cd "${workspace}" && grep -F "  ${asset}" "${manifest}" | sha256sum -c -); then
+                return 0
+            fi
+        else
+            if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/latest/download/${asset}" -o "${workspace}/${asset}" &&
+                curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/latest/download/${manifest}" -o "${workspace}/${manifest}" &&
+                (cd "${workspace}" && grep -F "  ${asset}" "${manifest}" | sha256sum -c -); then
+                return 0
+            fi
+            if resolved="$(resolve_latest_tag "${apis[$i]}")"; then
+                rm -f "${workspace}/${asset}" "${workspace}/${manifest}"
+                if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/download/${resolved}/${asset}" -o "${workspace}/${asset}" &&
+                    curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/download/${resolved}/${manifest}" -o "${workspace}/${manifest}" &&
+                    (cd "${workspace}" && grep -F "  ${asset}" "${manifest}" | sha256sum -c -); then
+                    return 0
+                fi
+            fi
         fi
     done
     printf 'Could not download or verify %s from either release host.\n' "${asset}" >&2
     return 1
 }
-download_release_pair bwliss-repositories.tar.xz SHA256SUMS.txt
+printf 'BWLISS_STAGE:downloading\n'
+download_release_pair bwliss-repositories.tar.xz SHA256SUMS.txt "${selected_tag}"
+printf 'BWLISS_STAGE:verifying\n'
 install -d -m 0755 /var/lib/bwliss
 mkdir -m 0755 "${workspace}/snapshot"
 tar -C "${workspace}/snapshot" -xf "${workspace}/bwliss-repositories.tar.xz"
@@ -88,6 +146,7 @@ if [[ -d /var/lib/bwliss/repositories ]]; then mv /var/lib/bwliss/repositories /
 mv "${workspace}/snapshot" /var/lib/bwliss/repositories
 rm -rf /var/lib/bwliss/repositories.old
 
+printf 'BWLISS_STAGE:installing\n'
 packages=(bwliss)
 with_xwayland="${2:-false}"
 case "${platform}" in

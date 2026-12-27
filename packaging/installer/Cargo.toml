@@ -10,4 +10,5 @@ bundled-sdl = ["sdl3/build-from-source-static"]
 [dependencies]
 glint = { path = "../../libglint", default-features = false }
 sdl3 = "0.22.1"
+serde_json = "1"
 zeroize = "1.8"

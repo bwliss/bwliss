@@ -38,15 +38,55 @@ main() {
     fi
 }
 
+resolve_latest_tag() {
+    local api="$1" asset="$2" json tag
+    json="$(curl --proto '=https' --proto-redir '=https' -fsSL --max-time 10 -H 'Accept: application/json' "${api}" 2>/dev/null)" || return 1
+    if command -v python3 >/dev/null; then
+        tag="$(printf '%s' "${json}" | ASSET="${asset}" python3 -c '
+import json, os, re, sys
+asset = os.environ["ASSET"]
+pat = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
+for rel in json.load(sys.stdin):
+    if rel.get("draft"):
+        continue
+    name = rel.get("tag_name", "")
+    assets = {a.get("name", "") for a in rel.get("assets", [])}
+    if pat.match(name) and {asset, "SHA256SUMS.txt"} <= assets:
+        print(name)
+        break
+' 2>/dev/null)" || return 1
+    else
+        tag="$(printf '%s' "${json}" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?"' | head -n 1 | sed -E 's/.*"(v[^"]+)"$/\1/')" || return 1
+    fi
+    [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+([.][a-z0-9]+)*)?$ ]] || return 1
+    printf '%s\n' "${tag}"
+}
+
 download_release_pair() {
-    local asset="$1" output="$2" manifest="$3" base
-    for base in 'https://github.com/bwliss/bwliss/releases/latest/download' \
-        'https://git.buwryy.net/bwliss/bwliss/releases/latest/download'; do
+    local asset="$1" output="$2" manifest="$3" base resolved i
+    local -a hosts=(
+        'https://github.com/bwliss/bwliss'
+        'https://git.buwryy.net/bwliss/bwliss'
+    )
+    local -a apis=(
+        'https://api.github.com/repos/bwliss/bwliss/releases?per_page=15'
+        'https://git.buwryy.net/api/v1/repos/bwliss/bwliss/releases?limit=15'
+    )
+    for i in "${!hosts[@]}"; do
+        base="${hosts[$i]}"
         rm -f "${output}" "${manifest}"
-        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/${asset}" -o "${output}" &&
-            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/SHA256SUMS.txt" -o "${manifest}" &&
+        if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/latest/download/${asset}" -o "${output}" &&
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/latest/download/SHA256SUMS.txt" -o "${manifest}" &&
             (cd "$(dirname "${output}")" && grep -F "  ${asset}" "$(basename "${manifest}")" | sha256sum -c -); then
             return 0
+        fi
+        if resolved="$(resolve_latest_tag "${apis[$i]}" "${asset}")"; then
+            rm -f "${output}" "${manifest}"
+            if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/download/${resolved}/${asset}" -o "${output}" &&
+                curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "${base}/releases/download/${resolved}/SHA256SUMS.txt" -o "${manifest}" &&
+                (cd "$(dirname "${output}")" && grep -F "  ${asset}" "$(basename "${manifest}")" | sha256sum -c -); then
+                return 0
+            fi
         fi
     done
     rm -f "${output}" "${manifest}"
