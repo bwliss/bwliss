@@ -48,7 +48,10 @@ if command -v dbus-update-activation-environment >/dev/null 2>&1; then
         2>/dev/null || true
 fi
 
-"${script_dir}/configure-system" --init-defaults
+if [[ -x "${script_dir}/configure-system" ]]; then
+    "${script_dir}/configure-system" --init-defaults || \
+        printf 'bwliss-session: configure-system --init-defaults failed (continuing)\n' >&2
+fi
 
 kit_args=(--drm)
 if [[ "${1:-}" == --nested ]]; then

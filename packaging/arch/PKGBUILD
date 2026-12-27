@@ -20,6 +20,7 @@ depends=(
     'sdl3'
     'seatd'
     'systemd-libs'
+    'vulkan-driver'
     'vulkan-icd-loader'
     'wayland'
 )
