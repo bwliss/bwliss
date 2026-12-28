@@ -31,7 +31,7 @@ curl -fsSL https://bwliss.buwryy.net/setup | bash
 
 Run it from an X11 or Wayland desktop. Setup installs Bwliss and KitWM through your package manager. Sign out, pick **Bwliss (KitWM)** at the login screen, and finish setup on your first run.
 
-Packages are built for x86_64 and AArch64 on Arch Linux, Arch Linux ARM, Fedora, openSUSE Tumbleweed, Debian 13, and Ubuntu 26.04. The Nix binary cache installs into the system profile. On NixOS, use the flake module to add the session to your display manager.
+Packages are built for x86_64 and AArch64 on Arch Linux and its derivatives (such as CachyOS), Arch Linux ARM, Fedora, openSUSE Tumbleweed, Debian 13, and Ubuntu 26.04. The Nix binary cache installs into the system profile. On NixOS, use the flake module to add the session to your display manager.
 
 Bwliss needs hardware Vulkan. The desktop uses Allo Variable for the interface, Figtree for documents, and Google Sans Code for monospace text.
 
