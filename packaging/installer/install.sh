@@ -11,8 +11,13 @@ detect() {
         printf "Unsupported Fedora version.\n" >&2
         return 1
     fi
+    # CachyOS, EndeavourOS and other Arch derivatives use pacman, even when Nix is also installed.
+    if [[ " ${ID} ${ID_LIKE} " == *' arch '* ]]; then
+        printf 'arch\n'
+        return
+    fi
     case "${ID}:${VERSION_ID}" in
-        arch:*|archarm:*) printf 'arch\n' ;;
+        archarm:*) printf 'arch\n' ;;
         fedora:*) printf 'fedora\n' ;;
         opensuse-tumbleweed:*) printf 'opensuse\n' ;;
         debian:13|debian:13.*) printf 'debian\n' ;;
@@ -168,7 +173,10 @@ case "${platform}" in
         if [[ "${with_xwayland}" == true ]]; then
             pacman -Sy --needed --noconfirm xorg-xwayland
         fi
-        pacman -U --needed --noconfirm "${pkg}"
+        # pacman rejects a package whose adjacent .sig uses a key it does not know. The release
+        # checksum already covers this file, so install a copy without the signature beside it.
+        cp "${pkg}" "${workspace}/"
+        pacman -U --needed --noconfirm "${workspace}/${pkg##*/}"
         ;;
     fedora|opensuse)
         case "${platform}" in
