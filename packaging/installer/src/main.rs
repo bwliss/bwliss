@@ -50,19 +50,21 @@ struct ReleaseOption {
 }
 
 impl ReleaseOption {
+    fn display_name(&self) -> &'static str {
+        match self.tag.as_str() {
+            "stable" => "Stable",
+            "alpha" => "Alpha",
+            "nightly" => "Nightly",
+            _ => "Nightly",
+        }
+    }
+
     fn channel_label(&self) -> &'static str {
-        if self.tag.contains("-alpha") {
-            "Alpha"
-        } else if self.tag.contains("-beta") {
-            "Beta"
-        } else if self.tag.contains("-rc") {
-            "RC"
-        } else if self.tag.contains("-preview") {
-            "Preview"
-        } else if self.prerelease {
-            "Pre-release"
-        } else {
-            "Release"
+        match self.tag.as_str() {
+            "stable" => "Stable release",
+            "alpha" => "Pre-release",
+            "nightly" => "Rolling builds",
+            _ => "Rolling builds",
         }
     }
 }
@@ -141,32 +143,6 @@ fn ellipsize(text: &str, size: f32, weight: u16, max_w: f32) -> String {
     }
     out.push('…');
     out
-}
-
-fn valid_tag(tag: &str) -> bool {
-    let Some(rest) = tag.strip_prefix('v') else {
-        return false;
-    };
-    let (core, suffix) = match rest.split_once('-') {
-        Some((c, s)) => (c, Some(s)),
-        None => (rest, None),
-    };
-    let parts: Vec<&str> = core.split('.').collect();
-    if parts.len() != 3 || parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
-        return false;
-    }
-    if let Some(suf) = suffix {
-        let segs: Vec<&str> = suf.split('.').collect();
-        if segs.iter().any(|s| {
-            s.is_empty()
-                || !s
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        }) {
-            return false;
-        }
-    }
-    true
 }
 
 fn bash() -> &'static str {
@@ -254,41 +230,45 @@ fn fetch_releases_from(url: &str) -> Result<Vec<ReleaseOption>, String> {
     let Some(items) = parsed.as_array() else {
         return Err("Invalid release list".into());
     };
-    let mut out = Vec::new();
+    let mut has_stable = false;
+    let mut has_alpha = false;
+    let mut has_nightly = false;
     for rel in items {
-        if rel.get("draft").and_then(serde_json::Value::as_bool).unwrap_or(false) {
+        if rel
+            .get("draft")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+        {
             continue;
         }
         let Some(tag) = rel.get("tag_name").and_then(serde_json::Value::as_str) else {
             continue;
         };
-        if !valid_tag(tag) {
-            continue;
+        if tag.starts_with("repo-stable-") {
+            has_stable = true;
+        } else if tag.starts_with("repo-alpha-") {
+            has_alpha = true;
+        } else if tag.starts_with("repo-nightly-") {
+            has_nightly = true;
         }
-        let assets = rel
-            .get("assets")
-            .and_then(serde_json::Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        let has_repos = assets.iter().any(|a| {
-            let name = a.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
-            name == "bwliss-repositories.tar.xz"
-                || (name.starts_with("bwliss-repo-") && name.ends_with(".tar"))
-        });
-        let has_sums = assets
-            .iter()
-            .any(|a| a.get("name").and_then(serde_json::Value::as_str) == Some("SHA256SUMS.txt"));
-        if !has_repos || !has_sums {
-            continue;
-        }
-        let prerelease = rel
-            .get("prerelease")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false)
-            || tag.contains('-');
+    }
+    let mut out = Vec::new();
+    if has_nightly {
         out.push(ReleaseOption {
-            tag: tag.to_owned(),
-            prerelease,
+            tag: "nightly".to_owned(),
+            prerelease: true,
+        });
+    }
+    if has_alpha {
+        out.push(ReleaseOption {
+            tag: "alpha".to_owned(),
+            prerelease: true,
+        });
+    }
+    if has_stable {
+        out.push(ReleaseOption {
+            tag: "stable".to_owned(),
+            prerelease: false,
         });
     }
     Ok(out)
@@ -297,21 +277,13 @@ fn fetch_releases_from(url: &str) -> Result<Vec<ReleaseOption>, String> {
 fn spawn_release_fetch() -> ReleasesRx {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut last_err = "Could not load releases".to_owned();
-        for url in [
-            "https://api.github.com/repos/bwliss/bwliss/releases?per_page=20",
-            "https://git.buwryy.net/api/v1/repos/bwliss/bwliss/releases?limit=20",
-        ] {
-            match fetch_releases_from(url) {
-                Ok(list) if !list.is_empty() => {
-                    let _ = tx.send(Ok(list));
-                    return;
-                }
-                Ok(_) => last_err = "No published releases found".to_owned(),
-                Err(err) => last_err = err,
-            }
-        }
-        let _ = tx.send(Err(last_err));
+        let url = "https://api.github.com/repos/bwliss/bwliss/releases?per_page=100";
+        let result = match fetch_releases_from(url) {
+            Ok(list) if !list.is_empty() => Ok(list),
+            Ok(_) => Err("No published channels found".to_owned()),
+            Err(err) => Err(err),
+        };
+        let _ = tx.send(result);
     });
     rx
 }
@@ -592,19 +564,19 @@ impl Setup {
             ReleaseState::Ready(list) => list
                 .get(self.release_idx)
                 .map(|r| r.tag.clone())
-                .unwrap_or_else(|| "latest".into()),
-            _ => "latest".into(),
+                .unwrap_or_else(|| "nightly".into()),
+            _ => "nightly".into(),
         }
     }
 
     fn selected_release_label(&self) -> String {
         match &self.releases {
-            ReleaseState::Loading(_) => "Latest".into(),
+            ReleaseState::Loading(_) => "Nightly".into(),
             ReleaseState::Ready(list) => list
                 .get(self.release_idx)
-                .map(|r| r.tag.clone())
-                .unwrap_or_else(|| "Latest".into()),
-            ReleaseState::Unavailable(_) => "Latest".into(),
+                .map(|r| r.display_name().to_owned())
+                .unwrap_or_else(|| "Nightly".into()),
+            ReleaseState::Unavailable(_) => "Nightly".into(),
         }
     }
 
@@ -1352,7 +1324,7 @@ impl Setup {
         scene.text(
             r1.x + 68.0,
             text_vcenter(r1.y + row_h * 0.35, 14.5),
-            "Version",
+            "Channel",
             14.5,
             640,
             with_alpha(ctx.ink, er1),
@@ -1373,7 +1345,7 @@ impl Setup {
                 scene.text(
                     r1.x + 86.0,
                     text_vcenter(r1.y + row_h * 0.68, 12.5),
-                    "Checking releases…",
+                    "Checking channels…",
                     12.5,
                     430,
                     with_alpha(ctx.dim, er1),
@@ -1384,7 +1356,7 @@ impl Setup {
                 let sub = list
                     .get(self.release_idx)
                     .map(|r| r.channel_label())
-                    .unwrap_or("Release");
+                    .unwrap_or("Rolling builds");
                 scene.text(
                     r1.x + 68.0,
                     text_vcenter(r1.y + row_h * 0.68, 12.5),
@@ -1396,10 +1368,10 @@ impl Setup {
                 );
             }
             ReleaseState::Unavailable(reason) => {
-                let text = if reason.contains("No published releases") {
-                    "No releases yet · will install latest"
+                let text = if reason.contains("No published channels") {
+                    "No channels yet · will install nightly"
                 } else {
-                    "Offline · will install latest"
+                    "Offline · will install nightly"
                 };
                 scene.text(
                     r1.x + 68.0,
@@ -1729,7 +1701,12 @@ impl Setup {
                 Hit::VersionOption(idx),
                 if active { ctx.primary } else { ctx.ink },
             );
-            let label = ellipsize(&rel.tag, 13.0, if active { 640 } else { 520 }, r.w - 72.0);
+            let label = ellipsize(
+                rel.display_name(),
+                13.0,
+                if active { 640 } else { 520 },
+                r.w - 72.0,
+            );
             scene.text(
                 r.x + 12.0,
                 text_vcenter(r.cy(), 13.0),
