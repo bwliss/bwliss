@@ -70,6 +70,7 @@ run_repo_add() {
             for db in bwliss.db.tar.gz bwliss.files.tar.gz; do
                 [[ -e "${db}" ]] || continue
                 sign "${db}"
+                rm -f "${db%.tar.gz}" "${db%.tar.gz}.sig"
                 cp -f "${db}" "${db%.tar.gz}"
                 cp -f "${db}.sig" "${db%.tar.gz}.sig"
             done

@@ -27,6 +27,11 @@ on:
         required: false
         type: string
         default: ""
+      reuse_run:
+        description: "Optional previous run ID to reuse all built artifacts from (skips builds)"
+        required: false
+        type: string
+        default: ""
       build_arch:
         description: "Build Arch Linux split packages (x86_64 + aarch64)?"
         required: true
@@ -68,6 +73,10 @@ on:
         type: string
         default: ""
       tag_override:
+        required: false
+        type: string
+        default: ""
+      reuse_run:
         required: false
         type: string
         default: ""
@@ -140,6 +149,7 @@ jobs:
           BUILD_RPM: ${{ inputs.build_rpm }}
           BUILD_DEB: ${{ inputs.build_deb }}
           BUILD_NIX: ${{ inputs.build_nix }}
+          REUSE_RUN: ${{ inputs.reuse_run }}
         run: |
           set -euo pipefail
 
@@ -199,8 +209,8 @@ jobs:
           for flag in "$BUILD_ARCH" "$BUILD_RPM" "$BUILD_DEB" "$BUILD_NIX"; do
             if [ "$flag" = "true" ]; then selected=1; fi
           done
-          if [ "$selected" -ne 1 ]; then
-            echo "::error::select at least one build target"
+          if [ "$selected" -ne 1 ] && [ -z "${REUSE_RUN:-}" ]; then
+            echo "::error::select at least one build target or set reuse_run"
             exit 1
           fi
 
@@ -216,6 +226,7 @@ jobs:
   source-tarball:
     name: Vendored source tarball
     needs: validate
+    if: ${{ inputs.reuse_run == '' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
@@ -602,6 +613,7 @@ jobs:
   installer:
     name: Setup AppImage (${{ matrix.arch }})
     needs: [validate, source-tarball]
+    if: ${{ inputs.reuse_run == '' }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 50
     strategy:
@@ -722,16 +734,29 @@ jobs:
           ref: ${{ inputs.commit }}
           fetch-depth: 1
       - uses: actions/download-artifact@v8
+        if: ${{ inputs.reuse_run == '' }}
         with:
           path: dist
           merge-multiple: true
+      - name: Download artifacts from reused run
+        if: ${{ inputs.reuse_run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN: ${{ inputs.reuse_run }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist reuse-dl
+          gh run download "$REUSE_RUN" --repo "$GITHUB_REPOSITORY" --dir reuse-dl
+          find reuse-dl -type f -exec mv -f {} dist/ \;
+          rm -rf reuse-dl
+          ls -lh dist
       - name: Install repository signing tools
         if: ${{ inputs.publish_repositories }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm gpg jq
       - uses: cachix/install-nix-action@v31
-        if: ${{ inputs.publish_repositories && inputs.build_nix }}
+        if: ${{ inputs.publish_repositories && (inputs.build_nix || inputs.reuse_run != '') }}
         with:
           extra_nix_config: experimental-features = nix-command
       - name: Publish rolling GitHub Releases repos and update gh-pages metadata
