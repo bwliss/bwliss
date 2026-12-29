@@ -88,6 +88,7 @@ License:        MPL-2.0 AND GPL-3.0-or-later
 Requires:       libatomical = %{version}-%{release}
 Requires:       libglint = %{version}-%{release}
 Requires:       libsystematics = %{version}-%{release}
+Requires:       bwliss-wallpaper = %{version}-%{release}
 %if 0%{?suse_version}
 Requires:       dbus-1
 %else
@@ -123,10 +124,20 @@ Summary:        Bwliss system settings application and default configuration
 License:        MPL-2.0
 Requires:       libglint = %{version}-%{release}
 Requires:       libsystematics = %{version}-%{release}
+Requires:       bwliss-wallpaper = %{version}-%{release}
 Requires:       python3
 
 %description -n configure-system
 Settings application and default configuration files for Bwliss and KitWM.
+
+%package -n bwliss-wallpaper
+Summary:        Native Wayland wallpaper daemon with GPU transitions for Bwliss and KitWM
+License:        MIT
+Requires:       libglint = %{version}-%{release}
+Recommends:     ffmpeg
+
+%description -n bwliss-wallpaper
+Wayland layer-shell wallpaper daemon rendering GPU transitions in WGSL.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -146,7 +157,7 @@ make \
 
 %install
 for target in install-libsystematics install-libatomical install-libglint install-kitwm \
-              install-bwliss-shell install-bwliss-files install-bwliss-screenshot install-configure-system; do
+              install-bwliss-shell install-bwliss-files install-bwliss-screenshot install-bwliss-wallpaper install-configure-system; do
     make \
         CARGO_OFFLINE=1 \
         SKIP_BUILD=1 \
@@ -236,6 +247,10 @@ bash scripts/gen-pkgconfig.sh \
 %dir %{_datadir}/bwliss/defaults
 %{_datadir}/bwliss/defaults/*
 %license %{_datadir}/licenses/configure-system/*
+
+%files -n bwliss-wallpaper
+%{_bindir}/bwliss-wallpaper
+%license %{_datadir}/licenses/bwliss-wallpaper/*
 
 %changelog
 * Tue Dec 29 2026 buwryy <hello@buwryy.net> - 0.1.0-1

@@ -8,6 +8,8 @@ members = [
     "configure-system",
     "bwliss-screenshot",
     "bwliss-files",
+    "bwliss-greeter",
+    "bwliss-wallpaper",
     "Bwliss-Shell",
     "packaging/installer",
 ]
@@ -15,6 +17,8 @@ default-members = [
     "libglint",
     "bwliss-screenshot",
     "bwliss-files",
+    "bwliss-greeter",
+    "bwliss-wallpaper",
     "Bwliss-Shell",
 ]
 

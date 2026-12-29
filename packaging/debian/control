@@ -54,7 +54,7 @@ Description: KitWM Smithay Vulkan Wayland compositor and helpers
 
 Package: bwliss-shell
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, dbus, libatomical (= ${binary:Version}), libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1
+Depends: ${shlibs:Depends}, ${misc:Depends}, bwliss-wallpaper (= ${binary:Version}), dbus, libatomical (= ${binary:Version}), libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1
 Recommends: mesa-vulkan-drivers, xdg-desktop-portal
 Description: Bwliss native Wayland shell, session, wallpapers, and portal metadata
  Bwliss shell binary, embedded libbwliss_shell.so, bwlissctl, session launcher,
@@ -76,7 +76,15 @@ Description: Bwliss Wayland screenshot utility
 
 Package: configure-system
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1, python3
+Depends: ${shlibs:Depends}, ${misc:Depends}, bwliss-wallpaper (= ${binary:Version}), libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1, python3
 Recommends: mesa-vulkan-drivers
 Description: Bwliss system settings application and default configuration
  Settings application and default configuration files for Bwliss and KitWM.
+
+Package: bwliss-wallpaper
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libglint (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers, ffmpeg
+Description: Native Wayland wallpaper daemon with GPU transitions
+ Wayland layer-shell wallpaper daemon rendering GPU transitions in WGSL for
+ Bwliss and KitWM.

@@ -3,6 +3,8 @@
 - [x] build systems
 - [x] optional titlebar on bottom of window
 - [x] make libatomical handle more of the threading and handle all timers
-- [ ] greetd using kitwm & our widgets, derived from lockscreen
+- [x] greetd using kitwm & our widgets, derived from lockscreen
 - [x] install MacTahoe as `Bwliss-MacTahoe` (prefixed to avoid conflicts with existing packages that own `MacTahoe`)
 - [x] fix the installer (general cleanup/fixes)
+- [x] fix: when gpu/cpu/ram usage high, kitwm window contents sometimes flicker to blank (dropping frames)?
+- [x] make readme CI badge track nightly releases
