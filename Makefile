@@ -82,6 +82,8 @@ endef
         check test test-workspace test-kit test-preload clippy pkgconfig dist \
         install install-libs install-shell install-kit install-cursors install-icon-theme install-desktop install-fonts \
         install-defaults install-wallpapers install-licenses \
+        install-libsystematics install-libatomical install-libglint install-kitwm \
+        install-bwliss-shell install-bwliss-files install-bwliss-screenshot install-configure-system \
         install-portal uninstall-portal restart status clean help
 
 all: build
@@ -184,6 +186,118 @@ install-shell: $(INSTALL_SHELL_DEPS)
 	$(call install_atomic,$(ROOT_OUT)/bwliss-files,$(DESTDIR)$(BINDIR)/bwliss-files,0755)
 	$(call install_atomic,$(ROOT_OUT)/bwliss-shell,$(DESTDIR)$(BINDIR)/bwliss-shell,0755)
 	$(call install_atomic,$(ROOT_OUT)/bwlissctl,$(DESTDIR)$(BINDIR)/bwlissctl,0755)
+	$(call install_atomic,$(ROOT_OUT)/libbwliss_shell.so,$(DESTDIR)$(LIBDIR)/libbwliss_shell.so,0755)
+
+install-libsystematics:
+	$(call install_atomic,$(ROOT_OUT)/libsystematics.so,$(DESTDIR)$(LIBDIR)/libsystematics.so,0755)
+	$(call install_atomic,$(ROOT_DIR)/libsystematics/include/systematics.h,$(DESTDIR)$(INCLUDEDIR)/systematics.h,0644)
+	bash "$(ROOT_DIR)/scripts/gen-pkgconfig.sh" \
+		--prefix "$(PREFIX)" \
+		--libdir "$(LIBDIR)" \
+		--includedir "$(INCLUDEDIR)" \
+		--out "$(DESTDIR)$(PKGCONFIGDIR)"
+	rm -f "$(DESTDIR)$(PKGCONFIGDIR)/libatomical.pc" "$(DESTDIR)$(PKGCONFIGDIR)/libglint.pc"
+	install -d "$(DESTDIR)$(DATADIR)/licenses/libsystematics"
+	install -m 0644 "$(ROOT_DIR)/libsystematics/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/libsystematics/LICENSE"
+
+install-libatomical:
+	$(call install_atomic,$(ROOT_OUT)/libatomical.so,$(DESTDIR)$(LIBDIR)/libatomical.so,0755)
+	$(call install_atomic,$(ROOT_DIR)/libatomical/include/atomical.h,$(DESTDIR)$(INCLUDEDIR)/atomical.h,0644)
+	bash "$(ROOT_DIR)/scripts/gen-pkgconfig.sh" \
+		--prefix "$(PREFIX)" \
+		--libdir "$(LIBDIR)" \
+		--includedir "$(INCLUDEDIR)" \
+		--out "$(DESTDIR)$(PKGCONFIGDIR)"
+	rm -f "$(DESTDIR)$(PKGCONFIGDIR)/libglint.pc" "$(DESTDIR)$(PKGCONFIGDIR)/libsystematics.pc"
+	install -d "$(DESTDIR)$(DATADIR)/licenses/libatomical"
+	install -m 0644 "$(ROOT_DIR)/libatomical/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/libatomical/LICENSE"
+
+install-libglint:
+	$(call install_atomic,$(ROOT_OUT)/libglint.so,$(DESTDIR)$(LIBDIR)/libglint.so,0755)
+	$(call install_atomic,$(ROOT_DIR)/libglint/include/glint.h,$(DESTDIR)$(INCLUDEDIR)/glint.h,0644)
+	bash "$(ROOT_DIR)/scripts/gen-pkgconfig.sh" \
+		--prefix "$(PREFIX)" \
+		--libdir "$(LIBDIR)" \
+		--includedir "$(INCLUDEDIR)" \
+		--out "$(DESTDIR)$(PKGCONFIGDIR)"
+	rm -f "$(DESTDIR)$(PKGCONFIGDIR)/libatomical.pc" "$(DESTDIR)$(PKGCONFIGDIR)/libsystematics.pc"
+	install -d "$(DESTDIR)$(DATADIR)/fonts/bwliss" "$(DESTDIR)$(DATADIR)/licenses/libglint"
+	cd "$(ROOT_DIR)/libglint/assets/fonts" && \
+		install -m 0644 $(FONT_FILES) "$(DESTDIR)$(DATADIR)/fonts/bwliss/" && \
+		install -m 0644 $(FONT_NOTICES) "$(DESTDIR)$(DATADIR)/licenses/libglint/"
+	install -m 0644 "$(ROOT_DIR)/libglint/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/libglint/LICENSE"
+	@if [[ -f "$(ROOT_DIR)/libglint/NOTICE" ]]; then \
+		install -m 0644 "$(ROOT_DIR)/libglint/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/libglint/NOTICE"; \
+	fi
+
+install-kitwm: install-cursors
+	$(call install_atomic,$(KIT_OUT)/kitwm,$(DESTDIR)$(BINDIR)/kitwm,0755)
+	$(call install_atomic,$(KIT_OUT)/kit-picker,$(DESTDIR)$(BINDIR)/kit-picker,0755)
+	$(call install_atomic,$(KIT_OUT)/talkit,$(DESTDIR)$(BINDIR)/talkit,0755)
+	$(call install_atomic,$(PRELOAD_OUT)/libkit_gtk_nocsd.so,$(DESTDIR)$(LIBDIR)/kit-gtk-nocsd.so,0755)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/kitwm"
+	@if [[ -f "$(ROOT_DIR)/kit/LICENSE" ]]; then \
+		install -m 0644 "$(ROOT_DIR)/kit/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/kitwm/LICENSE"; \
+	fi
+	@if [[ -f "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors/NOTICE" ]]; then \
+		install -m 0644 "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors/NOTICE" "$(DESTDIR)$(DATADIR)/licenses/kitwm/NOTICE-aosp-cursors"; \
+	fi
+
+install-bwliss-shell: install-wallpapers
+	$(call install_atomic,$(ROOT_OUT)/bwliss-shell,$(DESTDIR)$(BINDIR)/bwliss-shell,0755)
+	$(call install_atomic,$(ROOT_OUT)/bwlissctl,$(DESTDIR)$(BINDIR)/bwlissctl,0755)
+	$(call install_atomic,$(ROOT_OUT)/libbwliss_shell.so,$(DESTDIR)$(LIBDIR)/libbwliss_shell.so,0755)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-session,$(DESTDIR)$(BINDIR)/bwliss-session,0755)
+	install -d "$(DESTDIR)$(DATADIR)/wayland-sessions"
+	sed 's|@BINDIR@|$(BINDIR)|g' "$(ROOT_DIR)/packaging/share/bwliss.desktop" \
+		> "$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop"
+	chmod 0644 "$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop"
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss.portal,$(DESTDIR)$(DATADIR)/xdg-desktop-portal/portals/bwliss.portal,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/kit-portals.conf,$(DESTDIR)$(DATADIR)/xdg-desktop-portal/kit-portals.conf,0644)
+	@for theme in Bwliss-MacTahoe Bwliss-MacTahoe-dark; do \
+		if [[ -d "$(ROOT_DIR)/packaging/share/icons/$$theme" ]]; then \
+			install -d "$(DESTDIR)$(DATADIR)/icons"; \
+			rm -rf "$(DESTDIR)$(DATADIR)/icons/$$theme"; \
+			cp -a "$(ROOT_DIR)/packaging/share/icons/$$theme" "$(DESTDIR)$(DATADIR)/icons/$$theme"; \
+		fi; \
+	done
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-shell"
+	install -m 0644 "$(ROOT_DIR)/Bwliss-Shell/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-shell/LICENSE"
+	install -m 0644 "$(ROOT_DIR)/bwliss-core/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-shell/LICENSE-bwliss-core"
+	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/COPYING" ]]; then \
+		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/COPYING" "$(DESTDIR)$(DATADIR)/licenses/bwliss-shell/LICENSE-MacTahoe-icon-theme"; \
+	fi
+	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" ]]; then \
+		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" "$(DESTDIR)$(DATADIR)/licenses/bwliss-shell/AUTHORS-MacTahoe-icon-theme"; \
+	fi
+
+install-bwliss-files:
+	$(call install_atomic,$(ROOT_OUT)/bwliss-files,$(DESTDIR)$(BINDIR)/bwliss-files,0755)
+	install -d "$(DESTDIR)$(DATADIR)/dbus-1/services"
+	sed "s|@BINDIR@|$(BINDIR)|g" \
+		"$(ROOT_DIR)/packaging/share/org.freedesktop.impl.portal.desktop.bwliss.service.in" \
+		> "$(DESTDIR)$(DATADIR)/dbus-1/services/org.freedesktop.impl.portal.desktop.bwliss.service"
+	chmod 0644 "$(DESTDIR)$(DATADIR)/dbus-1/services/org.freedesktop.impl.portal.desktop.bwliss.service"
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-files.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-files.desktop,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/icons/hicolor/scalable/apps/net.buwryy.BwlissFiles.svg,$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/net.buwryy.BwlissFiles.svg,0644)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-files"
+	install -m 0644 "$(ROOT_DIR)/bwliss-files/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-files/LICENSE"
+
+install-bwliss-screenshot:
+	$(call install_atomic,$(ROOT_OUT)/bwliss-screenshot,$(DESTDIR)$(BINDIR)/bwliss-screenshot,0755)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-screenshot.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-screenshot.desktop,0644)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-screenshot"
+	install -m 0644 "$(ROOT_DIR)/bwliss-screenshot/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-screenshot/LICENSE"
+
+install-configure-system:
+	$(call install_atomic,$(ROOT_OUT)/configure-system,$(DESTDIR)$(BINDIR)/configure-system,0755)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-settings.desktop,$(DESTDIR)$(DATADIR)/applications/bwliss-settings.desktop,0644)
+	$(call install_atomic,$(ROOT_DIR)/packaging/share/icons/hicolor/scalable/apps/net.buwryy.BwlissConfigureSystem.svg,$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/net.buwryy.BwlissConfigureSystem.svg,0644)
+	install -d "$(DESTDIR)$(DATADIR)/bwliss/defaults"
+	$(call install_atomic,$(ROOT_DIR)/configure-system/assets/defaults/preferences.json,$(DESTDIR)$(DATADIR)/bwliss/defaults/preferences.json,0644)
+	$(call install_atomic,$(ROOT_DIR)/configure-system/assets/defaults/kit-config.py,$(DESTDIR)$(DATADIR)/bwliss/defaults/kit-config.py,0644)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/configure-system"
+	install -m 0644 "$(ROOT_DIR)/configure-system/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/configure-system/LICENSE"
 
 install-cursors:
 	@if [[ -d "$(ROOT_DIR)/kit/assets/cursors/aosp-cursors" ]]; then \

@@ -1,29 +1,20 @@
 # Maintainer: buwryy <hello@buwryy.net>
-pkgname=bwliss
+pkgbase=bwliss
+pkgname=(
+    'libsystematics'
+    'libatomical'
+    'libglint'
+    'kitwm'
+    'bwliss-shell'
+    'bwliss-files'
+    'bwliss-screenshot'
+    'configure-system'
+)
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Bwliss desktop suite and KitWM Vulkan Wayland compositor'
 arch=('x86_64' 'aarch64')
 url='https://git.buwryy.net/bwliss/bwliss'
 license=('MPL-2.0' 'GPL-3.0-or-later' 'Apache-2.0' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
-depends=(
-    'dbus'
-    'fontconfig'
-    'gcc-libs'
-    'glibc'
-    'libdrm'
-    'libinput'
-    'libxkbcommon'
-    'mesa'
-    'pam'
-    'python'
-    'sdl3'
-    'seatd'
-    'systemd-libs'
-    'vulkan-driver'
-    'vulkan-icd-loader'
-    'wayland'
-)
 makedepends=(
     'cargo'
     'cmake'
@@ -34,26 +25,26 @@ makedepends=(
     'rust'
     'vulkan-headers'
     'wayland-protocols'
+    'dbus'
+    'fontconfig'
+    'libdrm'
+    'libinput'
+    'libxkbcommon'
+    'mesa'
+    'pam'
+    'python'
+    'sdl3'
+    'seatd'
+    'systemd-libs'
+    'vulkan-icd-loader'
+    'wayland'
 )
-optdepends=(
-    'xdg-desktop-portal: desktop portal dispatcher for bwliss-files FileChooser'
-)
-provides=(
-    'bwliss-shell'
-    'bwliss-files'
-    'bwliss-screenshot'
-    'configure-system'
-    'kitwm'
-    'libatomical'
-    'libglint'
-    'libsystematics'
-)
-source=("$pkgname-$pkgver.tar.xz")
+source=("$pkgbase-$pkgver.tar.xz")
 sha256sums=('SKIP')
 options=(!debug !lto)
 
 build() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgbase-$pkgver"
     make --no-print-directory \
         CARGO_OFFLINE=1 \
         PROFILE=release \
@@ -65,8 +56,8 @@ build() {
         build
 }
 
-package() {
-    cd "$pkgname-$pkgver"
+_install_part() {
+    cd "$srcdir/$pkgbase-$pkgver"
     make --no-print-directory \
         CARGO_OFFLINE=1 \
         SKIP_BUILD=1 \
@@ -77,5 +68,93 @@ package() {
         INCLUDEDIR=/usr/include/bwliss \
         PKGCONFIGDIR=/usr/lib/pkgconfig \
         DATADIR=/usr/share \
-        install
+        "$1"
+}
+
+package_libsystematics() {
+    pkgdesc='System interaction shared library for Bwliss'
+    license=('MIT')
+    depends=('gcc-libs' 'glibc')
+    _install_part install-libsystematics
+}
+
+package_libatomical() {
+    pkgdesc='Lock-free state, thread pool, timer engine, and SHM IPC library for Bwliss and KitWM'
+    license=('MIT')
+    depends=('gcc-libs' 'glibc')
+    _install_part install-libatomical
+}
+
+package_libglint() {
+    pkgdesc='Material 3 Expressive GPU UI and graphics library for Bwliss and KitWM'
+    license=('Apache-2.0' 'GPL-3.0-or-later' 'OFL-1.1')
+    depends=('fontconfig' 'gcc-libs' 'glibc' 'libatomical' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    _install_part install-libglint
+}
+
+package_kitwm() {
+    pkgdesc='KitWM Smithay Vulkan Wayland compositor and helpers'
+    license=('GPL-3.0-or-later' 'MIT')
+    depends=(
+        'bwliss-shell'
+        'gcc-libs'
+        'glibc'
+        'libatomical'
+        'libdrm'
+        'libglint'
+        'libinput'
+        'libxkbcommon'
+        'mesa'
+        'pam'
+        'sdl3'
+        'seatd'
+        'systemd-libs'
+        'vulkan-driver'
+        'vulkan-icd-loader'
+        'wayland'
+    )
+    _install_part install-kitwm
+}
+
+package_bwliss-shell() {
+    pkgdesc='Bwliss native Wayland shell, session, wallpapers, and portal metadata'
+    license=('MPL-2.0' 'GPL-3.0-or-later')
+    depends=(
+        'dbus'
+        'fontconfig'
+        'gcc-libs'
+        'glibc'
+        'libatomical'
+        'libglint'
+        'libsystematics'
+        'libxkbcommon'
+        'pam'
+        'vulkan-driver'
+        'vulkan-icd-loader'
+        'wayland'
+    )
+    optdepends=('xdg-desktop-portal: desktop portal integration')
+    _install_part install-bwliss-shell
+}
+
+package_bwliss-files() {
+    pkgdesc='Bwliss file manager and XDG FileChooser portal backend'
+    license=('MPL-2.0')
+    depends=('gcc-libs' 'glibc' 'libglint' 'libsystematics' 'libxkbcommon' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    optdepends=('xdg-desktop-portal: desktop portal dispatcher for FileChooser')
+    _install_part install-bwliss-files
+}
+
+package_bwliss-screenshot() {
+    pkgdesc='Bwliss Wayland screenshot utility'
+    license=('MPL-2.0')
+    depends=('gcc-libs' 'glibc' 'libglint' 'libsystematics' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    _install_part install-bwliss-screenshot
+}
+
+package_configure-system() {
+    pkgdesc='Bwliss system settings application and default configuration'
+    license=('MPL-2.0')
+    depends=('gcc-libs' 'glibc' 'libglint' 'libsystematics' 'python' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    _install_part install-configure-system
 }

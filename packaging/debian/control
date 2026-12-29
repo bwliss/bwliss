@@ -24,30 +24,59 @@ Standards-Version: 4.7.0
 Homepage: https://git.buwryy.net/bwliss/bwliss
 Rules-Requires-Root: no
 
-Package: bwliss
+Package: libsystematics
 Architecture: any
-Depends:
- ${shlibs:Depends},
- ${misc:Depends},
- dbus,
- fontconfig,
- libvulkan1,
- python3
-Recommends:
- mesa-vulkan-drivers,
- seatd,
- xdg-desktop-portal
-Provides:
- bwliss-shell,
- bwliss-files,
- bwliss-screenshot,
- configure-system,
- kitwm,
- libatomical,
- libglint,
- libsystematics
-Description: Bwliss Wayland desktop suite and KitWM compositor
- Native Rust/Vulkan Wayland desktop environment featuring KitWM,
- Bwliss Shell, Bwliss Files (with XDG FileChooser portal backend),
- Bwliss Screenshot, Configure System, and shared libraries
- (libatomical, libglint, libsystematics).
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: System interaction shared library for Bwliss
+ Shared C-ABI library, header, and pkg-config metadata for Bwliss system calls.
+
+Package: libatomical
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Lock-free state, thread pool, timer engine, and SHM IPC library
+ Shared C-ABI library, header, and pkg-config metadata for Bwliss and KitWM IPC.
+
+Package: libglint
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, fontconfig, libatomical (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers
+Description: Material 3 Expressive GPU UI and graphics library
+ Shared GPU UI library, bundled fonts, header, and pkg-config metadata for
+ Bwliss and KitWM.
+
+Package: kitwm
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, bwliss-shell (= ${binary:Version}), libatomical (= ${binary:Version}), libglint (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers, seatd
+Description: KitWM Smithay Vulkan Wayland compositor and helpers
+ Vulkan Wayland compositor with kit-picker, talkit, GTK preload shim, and
+ aosp-cursors.
+
+Package: bwliss-shell
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, dbus, libatomical (= ${binary:Version}), libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers, xdg-desktop-portal
+Description: Bwliss native Wayland shell, session, wallpapers, and portal metadata
+ Bwliss shell binary, embedded libbwliss_shell.so, bwlissctl, session launcher,
+ wallpapers, icon theme, and portal configuration.
+
+Package: bwliss-files
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers, xdg-desktop-portal
+Description: Bwliss file manager and XDG FileChooser portal backend
+ Native Material 3 Expressive file manager and XDG FileChooser portal backend.
+
+Package: bwliss-screenshot
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers
+Description: Bwliss Wayland screenshot utility
+ Native Wayland screenshot capture utility for Bwliss.
+
+Package: configure-system
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1, python3
+Recommends: mesa-vulkan-drivers
+Description: Bwliss system settings application and default configuration
+ Settings application and default configuration files for Bwliss and KitWM.

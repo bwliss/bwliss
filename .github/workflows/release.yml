@@ -8,46 +8,107 @@ on:
         required: true
         type: string
       version:
-        description: "Version without the v (e.g. 0.1.0 or 0.1.0-preview.1); notes go in docs/releases/<version>.md"
+        description: "Version without the v (e.g. 0.1.0, 0.1.0-alpha.3, or 0.1.0.20261229055644)"
         required: true
         type: string
-      reuse_run:
-        description: "Optional previous run IDs, comma-separated; their artifacts are added to the release. Disable the builds you want to reuse."
+      channel:
+        description: "Target repository channel (active: nightly; stable reserved for future separate repo)"
+        required: true
+        type: choice
+        options: [nightly, stable, alpha]
+        default: nightly
+      display_override:
+        description: "Optional display title override (e.g. '29 Dec 2026 5:56:44 AM build')"
+        required: false
+        type: string
+        default: ""
+      tag_override:
+        description: "Optional release tag override (e.g. nightly-20261229055644)"
         required: false
         type: string
         default: ""
       build_arch:
-        description: "Include Arch Linux packages (x86_64 + aarch64)?"
+        description: "Build Arch Linux split packages (x86_64 + aarch64)?"
         required: true
         type: boolean
         default: true
       build_rpm:
-        description: "Include Fedora and openSUSE RPM packages (x86_64 + aarch64)?"
+        description: "Build Fedora and openSUSE split RPM packages (x86_64 + aarch64)?"
         required: true
         type: boolean
         default: true
       build_deb:
-        description: "Include Debian/Ubuntu packages (amd64 + arm64)?"
+        description: "Build Debian/Ubuntu split packages (amd64 + arm64)?"
+        required: true
+        type: boolean
+        default: true
+      build_nix:
+        description: "Build Nix release archives (x86_64 + aarch64)?"
         required: true
         type: boolean
         default: true
       publish_repositories:
-        description: "Update the public package repositories and setup downloads?"
-        required: true
-        type: boolean
-        default: false
-      build_nix:
-        description: "Include Nix release archives (x86_64 + aarch64)?"
+        description: "Update rolling GitHub Releases package repos and GitHub Pages metadata?"
         required: true
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      channel:
+        required: true
+        type: string
+      display_override:
+        required: false
+        type: string
+        default: ""
+      tag_override:
+        required: false
+        type: string
+        default: ""
+      build_arch:
+        required: false
+        type: boolean
+        default: true
+      build_rpm:
+        required: false
+        type: boolean
+        default: true
+      build_deb:
+        required: false
+        type: boolean
+        default: true
+      build_nix:
+        required: false
+        type: boolean
+        default: true
+      publish_repositories:
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      ORG_READ_TOKEN:
+        required: false
+      REPOSITORY_GPG_KEY:
+        required: false
+      NIX_CACHE_KEY:
+        required: false
+      RELEASE_TOKEN:
+        required: false
+      FORGEJO_TOKEN:
+        required: false
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: release-${{ inputs.version }}
+  group: release-${{ inputs.channel }}-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
@@ -57,6 +118,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
       tag: ${{ steps.meta.outputs.tag }}
       display: ${{ steps.meta.outputs.display }}
       pkg_version: ${{ steps.meta.outputs.pkg_version }}
@@ -66,12 +128,14 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: 1
-      - name: Check commit, version, notes and toggles
+      - name: Check commit, version, channel, and notes
         id: meta
         env:
           COMMIT: ${{ inputs.commit }}
           RAW_VERSION: ${{ inputs.version }}
-          REUSE_RUN: ${{ inputs.reuse_run }}
+          CHANNEL: ${{ inputs.channel }}
+          DISPLAY_OVERRIDE: ${{ inputs.display_override }}
+          TAG_OVERRIDE: ${{ inputs.tag_override }}
           BUILD_ARCH: ${{ inputs.build_arch }}
           BUILD_RPM: ${{ inputs.build_rpm }}
           BUILD_DEB: ${{ inputs.build_deb }}
@@ -87,68 +151,62 @@ jobs:
             echo "::error::checked out commit does not match $COMMIT"
             exit 1
           fi
+          if [[ ! "$CHANNEL" =~ ^(stable|alpha|nightly)$ ]]; then
+            echo "::error::channel must be stable, alpha, or nightly"
+            exit 1
+          fi
 
           version="${RAW_VERSION#v}"
-          optional_suffix="(-[a-z0-9]+([.][a-z0-9]+)*)?"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$optional_suffix$ ]]; then
-            echo "::error::version must look like 0.1.0 or 0.1.0-preview.1 (no v)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([._-][a-z0-9]+([.][a-z0-9]+)*)?$ ]]; then
+            echo "::error::invalid version: $version"
             exit 1
           fi
-          tag="v$version"
-          display="$tag"
-          if [[ "$tag" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)-preview\.[0-9._]+$ ]]; then
-            display="$(echo "$tag" | sed -E 's/-preview[._]([0-9]+)$/ Preview \1/I')"
-          fi
-          # pkgver in Arch and Version in RPM forbid hyphens
+          tag="${TAG_OVERRIDE:-v$version}"
+          display="${DISPLAY_OVERRIDE:-$tag}"
           pkg_version="${version//-/_}"
 
-          if [ -n "${REUSE_RUN:-}" ]; then
-            IFS=',' read -ra reuse_runs <<< "$REUSE_RUN"
-            for run in "${reuse_runs[@]}"; do
-              run="$(echo "$run" | xargs)"
-              if [[ ! "$run" =~ ^[0-9]+$ ]]; then
-                echo "::error::reuse_run must be numeric run ids separated by commas"
-                exit 1
+          notes=""
+          if [ "$CHANNEL" = "nightly" ]; then
+            notes="$RUNNER_TEMP/nightly-notes.md"
+            {
+              echo "$display"
+              echo ""
+              echo "Automated nightly build from \`${COMMIT:0:7}\` (UTC)."
+            } > "$notes"
+          else
+            repo_version="$(tr -d '\r\n' < VERSION)"
+            if [ "$repo_version" != "v$version" ]; then
+              echo "::error::VERSION says $repo_version, not v$version"
+              exit 1
+            fi
+            for candidate in "docs/releases/$version.md" "docs/releases/v$version.md"; do
+              if [ -s "$candidate" ]; then
+                notes="$candidate"
+                break
               fi
             done
-          fi
-
-          repo_version="$(tr -d '\r\n' < VERSION)"
-          if [ "$repo_version" != "$tag" ]; then
-            echo "::error::VERSION says $repo_version, not $tag"
-            exit 1
-          fi
-
-          notes=""
-          for candidate in "docs/releases/$version.md" "docs/releases/v$version.md"; do
-            if [ -s "$candidate" ]; then
-              notes="$candidate"
-              break
+            if [ -z "$notes" ]; then
+              echo "::error::missing or empty release notes: docs/releases/$version.md"
+              exit 1
             fi
-          done
-          if [ -z "$notes" ]; then
-            echo "::error::missing or empty release notes: docs/releases/$version.md"
-            exit 1
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "::error::tag $tag already exists; delete it first"
+              exit 1
+            fi
           fi
 
           selected=0
           for flag in "$BUILD_ARCH" "$BUILD_RPM" "$BUILD_DEB" "$BUILD_NIX"; do
-            if [ "$flag" = "true" ]; then
-              selected=1
-            fi
+            if [ "$flag" = "true" ]; then selected=1; fi
           done
-          if [ "$selected" -ne 1 ] && [ -z "${REUSE_RUN:-}" ]; then
-            echo "::error::select at least one build, or set reuse_run"
-            exit 1
-          fi
-
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "::error::tag $tag already exists; delete it first"
+          if [ "$selected" -ne 1 ]; then
+            echo "::error::select at least one build target"
             exit 1
           fi
 
           {
             echo "version=$version"
+            echo "channel=$CHANNEL"
             echo "tag=$tag"
             echo "display=$display"
             echo "pkg_version=$pkg_version"
@@ -158,7 +216,6 @@ jobs:
   source-tarball:
     name: Vendored source tarball
     needs: validate
-    if: ${{ inputs.build_arch || inputs.build_rpm || inputs.build_deb || inputs.build_nix }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -189,7 +246,6 @@ jobs:
           set -euo pipefail
           bash packaging/scripts/make-source-tarball.sh "$VERSION" dist
           if [ "$PKG_VERSION" != "$VERSION" ]; then
-            # Arch PKGBUILD and RPM spec unpack bwliss-<pkg_version>/
             mkdir -p "$RUNNER_TEMP/repack"
             tar -C "$RUNNER_TEMP/repack" -xf "dist/bwliss-$VERSION.tar.xz"
             mv "$RUNNER_TEMP/repack/bwliss-$VERSION" "$RUNNER_TEMP/repack/bwliss-$PKG_VERSION"
@@ -204,7 +260,7 @@ jobs:
           if-no-files-found: error
 
   arch:
-    name: Arch package (x86_64)
+    name: Arch split packages (x86_64)
     needs: [validate, source-tarball]
     if: ${{ inputs.build_arch }}
     runs-on: ubuntu-26.04
@@ -224,7 +280,7 @@ jobs:
         with:
           name: source-tarball
           path: build
-      - name: Build Arch package
+      - name: Build Arch split packages
         env:
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
         run: |
@@ -239,15 +295,15 @@ jobs:
           useradd -m builder
           chown -R builder:builder "$PWD"
           su builder -s /bin/bash -c "cd '$PWD/build' && makepkg --noconfirm --nocheck --nodeps"
-          ls -lh "build/bwliss-$PKG_VERSION-1-x86_64.pkg.tar.zst"
+          ls -lh build/*-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@v7
         with:
           name: arch-x86_64
-          path: build/bwliss-${{ needs.validate.outputs.pkg_version }}-1-x86_64.pkg.tar.zst
+          path: build/*-x86_64.pkg.tar.zst
           if-no-files-found: error
 
   arch-aarch64:
-    name: Arch package (aarch64, native)
+    name: Arch split packages (aarch64, native)
     needs: [validate, source-tarball]
     if: ${{ inputs.build_arch }}
     runs-on: ubuntu-24.04-arm
@@ -261,7 +317,7 @@ jobs:
         with:
           name: source-tarball
           path: build
-      - name: Build package in an ArchLinuxARM rootfs
+      - name: Build split packages in an ArchLinuxARM rootfs
         env:
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
         run: |
@@ -288,25 +344,16 @@ jobs:
               useradd -m builder || true
               chown -R builder:builder /work
               su builder -s /bin/bash -c "cd /work/build && makepkg --noconfirm --nocheck --nodeps"
-              su builder -s /bin/bash -c "cd /work/build && makepkg --packagelist" | tail -n 1 > /work/build/pkg-path.txt
             '
-
-          pkg=$(cat build/pkg-path.txt)
-          pkg=${pkg#/work/}
-          [[ -f "$pkg" ]] || { echo "::error::makepkg produced no package"; ls -la build; exit 1; }
-          expected="build/bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
-          if [[ "$pkg" != "$expected" ]]; then
-            cp "$pkg" "$expected"
-          fi
-          ls -lh "build/bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
+          ls -lh build/*-aarch64.pkg.tar.zst
       - uses: actions/upload-artifact@v7
         with:
           name: arch-aarch64
-          path: build/bwliss-${{ needs.validate.outputs.pkg_version }}-1-aarch64.pkg.tar.zst
+          path: build/*-aarch64.pkg.tar.zst
           if-no-files-found: error
 
   rpm:
-    name: RPM (${{ matrix.distro }}, ${{ matrix.arch }})
+    name: RPM split packages (${{ matrix.distro }}, ${{ matrix.arch }})
     needs: [validate, source-tarball]
     if: ${{ inputs.build_rpm }}
     strategy:
@@ -340,7 +387,7 @@ jobs:
         with:
           name: source-tarball
           path: build
-      - name: Build RPM package
+      - name: Build RPM split packages
         env:
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
           DISTRO: ${{ matrix.distro }}
@@ -361,7 +408,6 @@ jobs:
               systemd-devel SDL3-devel vulkan-headers vulkan-devel
           fi
 
-          # kitwm requires rustc >= 1.100; install stable rustup if distro rustc lags
           minor="$(rustc --version | awk '{print $2}' | cut -d. -f2)"
           if [ "${minor:-0}" -lt 100 ]; then
             export HOME=/root
@@ -396,7 +442,7 @@ jobs:
           if-no-files-found: error
 
   deb:
-    name: ${{ matrix.distro }} package (${{ matrix.arch }})
+    name: ${{ matrix.distro }} split packages (${{ matrix.arch }})
     needs: [validate, source-tarball]
     if: ${{ inputs.build_deb }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
@@ -421,7 +467,7 @@ jobs:
         with:
           name: source-tarball
           path: build
-      - name: Build Debian package
+      - name: Build Debian split packages
         env:
           VERSION: ${{ needs.validate.outputs.version }}
           DEB_ARCH: ${{ matrix.arch }}
@@ -449,8 +495,11 @@ jobs:
           chmod +x "$src/debian/rules"
           sed -i "1s/.*/bwliss ($VERSION-1) unstable; urgency=medium/" "$src/debian/changelog"
           (cd "$src" && dpkg-buildpackage -us -uc -b -jauto)
-          cp "$work/bwliss_${VERSION}-1_${DEB_ARCH}.deb" \
-            "build/${DISTRO}-bwliss_${VERSION}-1_${DEB_ARCH}.deb"
+          for deb in "$work/"*_"${DEB_ARCH}.deb"; do
+            base="$(basename "$deb")"
+            cp "$deb" "build/${DISTRO}-${base}"
+          done
+          ls -lh build/*.deb
       - uses: actions/upload-artifact@v7
         with:
           name: deb-${{ matrix.distro }}-${{ matrix.arch }}
@@ -460,7 +509,6 @@ jobs:
   installer:
     name: Setup AppImage (${{ matrix.arch }})
     needs: [validate, source-tarball]
-    if: ${{ inputs.build_arch || inputs.build_rpm || inputs.build_deb || inputs.build_nix }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 50
     strategy:
@@ -543,7 +591,7 @@ jobs:
           mkdir -p "$cache"
           nix copy --to "file://$cache" "$out"
           printf '%s\n' "$out" > "$cache/$ARCH.path"
-          tar -C "$cache" -cJf "build/bwliss-$VERSION-$ARCH-nix.tar.xz" .
+          tar -C "$cache" -cJf "build/bwliss-$ARCH-nix.tar.xz" .
       - uses: actions/upload-artifact@v7
         with:
           name: nix-${{ matrix.arch }}
@@ -551,200 +599,129 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish release
+    name: Publish release & repos
     needs: [validate, source-tarball, arch, arch-aarch64, rpm, deb, nix, installer]
     if: ${{ !cancelled() && !failure() && needs.validate.result == 'success' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: write
       actions: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: 1
       - uses: actions/download-artifact@v8
-        if: ${{ inputs.build_arch || inputs.build_rpm || inputs.build_deb || inputs.build_nix }}
         with:
           path: dist
           merge-multiple: true
-      - name: Reuse artifacts from earlier runs
-        if: ${{ inputs.reuse_run != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REUSE_RUN: ${{ inputs.reuse_run }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          IFS=',' read -ra runs <<< "$REUSE_RUN"
-          for run in "${runs[@]}"; do
-            run="$(echo "$run" | xargs)"
-            [ -n "$run" ] || continue
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --dir "reuse-$run"
-          done
-          for dir in reuse-*; do
-            [ -d "$dir" ] || continue
-            find "$dir" -type f -exec mv -f {} dist/ \;
-          done
-          rm -rf reuse-*
-          ls -lh dist
       - name: Install repository signing tools
         if: ${{ inputs.publish_repositories }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm gpg pacman-package-manager
+          sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm gpg jq
       - uses: cachix/install-nix-action@v31
-        if: ${{ inputs.publish_repositories }}
+        if: ${{ inputs.publish_repositories && inputs.build_nix }}
         with:
           extra_nix_config: experimental-features = nix-command
-      - name: Build signed repository snapshot
+      - name: Publish rolling GitHub Releases repos and update gh-pages metadata
         if: ${{ inputs.publish_repositories }}
         env:
-          VERSION: ${{ needs.validate.outputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           REPOSITORY_GPG_KEY: ${{ secrets.REPOSITORY_GPG_KEY }}
           NIX_CACHE_KEY: ${{ secrets.NIX_CACHE_KEY }}
-        run: bash packaging/scripts/publish-repositories.sh dist "$VERSION"
-      - name: Check selected artifacts and write checksums
-        env:
+          CHANNEL: ${{ needs.validate.outputs.channel }}
           VERSION: ${{ needs.validate.outputs.version }}
-          PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
-          BUILD_ARCH: ${{ inputs.build_arch }}
-          BUILD_RPM: ${{ inputs.build_rpm }}
-          BUILD_DEB: ${{ inputs.build_deb }}
-          BUILD_NIX: ${{ inputs.build_nix }}
-          PUBLISH_REPOS: ${{ inputs.publish_repositories }}
-          REUSE_RUN: ${{ inputs.reuse_run }}
+          DISPLAY: ${{ needs.validate.outputs.display }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          rm -f "dist/bwliss-$VERSION.tar.xz" "dist/bwliss-$PKG_VERSION.tar.xz"
-          if [ "$PUBLISH_REPOS" = "true" ]; then
-            # Signed per-distro/arch repo tarballs replace raw unsigned packages.
-            rm -f dist/*.pkg.tar.zst dist/*.rpm dist/*.deb dist/*-nix.tar.xz
-          fi
-          ls -lh dist
-          test -n "$(find dist -maxdepth 1 -type f -print -quit)"
+          rm -f "dist/bwliss-$VERSION.tar.xz" dist/bwliss-*_*.tar.xz
 
-          require() {
-            compgen -G "dist/$1" >/dev/null || {
-              echo "::error::missing release asset: $1"
-              exit 1
-            }
-          }
-          maybe_require() {
-            if [ "$1" = "true" ]; then
-              require "$2"
-            fi
-          }
+          # Preserve metadata directory without relying on a gh-pages branch.
+          mkdir -p pages
 
-          if [ "$PUBLISH_REPOS" = "true" ]; then
-            for distro in arch fedora opensuse debian ubuntu nix; do
-              for arch in x86_64 aarch64; do
-                require "bwliss-repo-${distro}-${arch}.tar"
-              done
+          bash packaging/scripts/publish-github-repos.sh \
+            --assets dist \
+            --pages pages \
+            --channel "$CHANNEL" \
+            --version "$VERSION" \
+            --display "$DISPLAY" \
+            --repo "$GITHUB_REPOSITORY"
+
+          # Sign and upload Nix cache archives to their rolling per-arch release tags.
+          if [ -n "${NIX_CACHE_KEY:-}" ]; then
+            nix_key="$(mktemp)"
+            (umask 077; printf '%s' "$NIX_CACHE_KEY" > "$nix_key")
+            unset NIX_CACHE_KEY
+            for arch in x86_64 aarch64; do
+              nix_archive="dist/bwliss-${arch}-nix.tar.xz"
+              [ -f "$nix_archive" ] || continue
+              nix_stage="$(mktemp -d)"
+              tar -C "$nix_stage" -xf "$nix_archive"
+              nix key convert-secret-to-public < "$nix_key" > "$nix_stage/cache.pub"
+              nix store sign --store "file://${nix_stage}" --recursive --key-file "$nix_key" \
+                "$(cat "${nix_stage}/${arch}.path")"
+              tar -C "$nix_stage" -cJf "$nix_archive" .
+              rm -rf "$nix_stage"
+              nix_tag="repo-${CHANNEL}-nix-${arch}"
+              if ! gh release view "$nix_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                pre=()
+                [ "$CHANNEL" != "stable" ] && pre=(--prerelease)
+                gh release create "$nix_tag" --repo "$GITHUB_REPOSITORY" \
+                  --title "Bwliss ${CHANNEL} Nix (${arch})" \
+                  --notes "Rolling ${CHANNEL} Nix archive (${DISPLAY})." "${pre[@]}"
+              fi
+              gh release upload "$nix_tag" --repo "$GITHUB_REPOSITORY" --clobber "$nix_archive"
             done
-          else
-            maybe_require "$BUILD_ARCH" "bwliss-$PKG_VERSION-1-x86_64.pkg.tar.zst"
-            maybe_require "$BUILD_ARCH" "bwliss-$PKG_VERSION-1-aarch64.pkg.tar.zst"
-            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.x86_64.rpm"
-            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.fc*.aarch64.rpm"
-            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.x86_64.rpm"
-            maybe_require "$BUILD_RPM" "bwliss-$PKG_VERSION-1*.opensuse.aarch64.rpm"
-            for distro in debian ubuntu; do
-              for arch in amd64 arm64; do
-                maybe_require "$BUILD_DEB" "$distro-bwliss_${VERSION}-1_$arch.deb"
-              done
-            done
-            maybe_require "$BUILD_NIX" "bwliss-$VERSION-x86_64-nix.tar.xz"
-            maybe_require "$BUILD_NIX" "bwliss-$VERSION-aarch64-nix.tar.xz"
-          fi
-          require "Bwliss-Setup-x86_64.AppImage"
-          require "Bwliss-Setup-aarch64.AppImage"
-
-          if [ -n "${REUSE_RUN:-}" ]; then
-            echo "reused run ids: $REUSE_RUN"
+            rm -f "$nix_key"
           fi
 
-          (cd dist && sha256sum * > SHA256SUMS.txt)
-          cat dist/SHA256SUMS.txt
-
-      - name: Create the GitHub release
+          # Stage tiny signed metadata for GitHub Pages deployment (no gh-pages branch).
+          rm -rf "$RUNNER_TEMP/pages-site"
+          mkdir -p "$RUNNER_TEMP/pages-site"
+          cp -a pages/. "$RUNNER_TEMP/pages-site/"
+      - name: Upload GitHub Pages artifact
+        if: ${{ inputs.publish_repositories }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/pages-site
+      - name: Deploy GitHub Pages
+        if: ${{ inputs.publish_repositories }}
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Create versioned / nightly GitHub release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           TAG: ${{ needs.validate.outputs.tag }}
           DISPLAY: ${{ needs.validate.outputs.display }}
-          VERSION: ${{ needs.validate.outputs.version }}
+          CHANNEL: ${{ needs.validate.outputs.channel }}
           NOTES: ${{ needs.validate.outputs.notes }}
           COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          PRERELEASE=()
-          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
-            PRERELEASE=(--prerelease)
+          mkdir -p release-assets
+          cp -f dist/Bwliss-Setup-*.AppImage release-assets/
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          title="$DISPLAY"
+          if [ "$CHANNEL" != "nightly" ]; then
+            title="Bwliss $DISPLAY"
           fi
-          gh release create "$TAG" \
-            --target "$COMMIT" \
-            --title "Bwliss $DISPLAY" \
-            --notes-file "$NOTES" \
-            "${PRERELEASE[@]}" \
-            dist/*
-
-      - name: Mirror the release to Forgejo
-        env:
-          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
-          TAG: ${{ needs.validate.outputs.tag }}
-          DISPLAY: ${{ needs.validate.outputs.display }}
-          VERSION: ${{ needs.validate.outputs.version }}
-          NOTES: ${{ needs.validate.outputs.notes }}
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          set -euo pipefail
-          if [ -z "${FORGEJO_TOKEN:-}" ]; then
-            echo "FORGEJO_TOKEN is not set; skipping the Forgejo mirror."
-            exit 0
+          pre=()
+          if [ "$CHANNEL" != "stable" ]; then
+            pre=(--prerelease)
           fi
-          api="https://git.buwryy.net/api/v1/repos/bwliss/bwliss"
-          auth="Authorization: token $FORGEJO_TOKEN"
-          prerelease=false
-          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
-            prerelease=true
-          fi
-          payload=$(jq -n \
-            --arg tag "$TAG" \
-            --arg target "$COMMIT" \
-            --arg name "Bwliss $DISPLAY" \
-            --rawfile body "$NOTES" \
-            --argjson prerelease "$prerelease" \
-            '{tag_name: $tag, target_commitish: $target, name: $name, body: $body, draft: false, prerelease: $prerelease}')
-          status=$(curl -sS -o /tmp/forgejo-release.json -w '%{http_code}' \
-            -X POST -H "$auth" -H 'Content-Type: application/json' \
-            -d "$payload" "$api/releases")
-          if [ "$status" = "201" ]; then
-            release_id=$(jq -r '.id' /tmp/forgejo-release.json)
-          elif [ "$status" = "409" ]; then
-            release_id=$(curl -sS -H "$auth" "$api/releases/tags/$TAG" | jq -r '.id')
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release-assets/*
           else
-            cat /tmp/forgejo-release.json
-            exit 1
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$COMMIT" \
+              --title "$title" \
+              --notes-file "$NOTES" \
+              "${pre[@]}" \
+              release-assets/*
           fi
-          for file in dist/*; do
-            [ -f "$file" ] || continue
-            name=$(basename "$file")
-            if curl -sS -H "$auth" "$api/releases/$release_id/assets" |
-              jq -e --arg name "$name" 'any(.[]; .name == $name)' >/dev/null; then
-              echo "already on Forgejo: $name"
-              continue
-            fi
-            status=$(curl -sS -o /tmp/forgejo-asset.json -w '%{http_code}' \
-              -X POST -H "$auth" -F "attachment=@$file" \
-              "$api/releases/$release_id/assets")
-            if [ "$status" = "413" ]; then
-              echo "::warning::skipped Forgejo mirror for $name (413 Payload Too Large via Cloudflare proxy)"
-              continue
-            fi
-            if [ "$status" != "201" ]; then
-              echo "failed to upload $name to Forgejo (HTTP $status)"
-              cat /tmp/forgejo-asset.json
-              exit 1
-            fi
-          done

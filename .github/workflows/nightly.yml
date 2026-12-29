@@ -1,0 +1,52 @@
+name: Nightly
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nightly-main
+  cancel-in-progress: true
+
+jobs:
+  stamp:
+    name: Compute nightly stamp
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      tag: ${{ steps.info.outputs.tag }}
+      display: ${{ steps.info.outputs.display }}
+    steps:
+      - id: info
+        run: |
+          set -euo pipefail
+          stamp="$(date -u '+%Y%m%d%H%M%S')"
+          display="$(date -u '+%-d %b %Y %-I:%M:%S %p build')"
+          {
+            echo "version=0.1.0.nightly.${stamp}"
+            echo "tag=nightly-${stamp}"
+            echo "display=${display}"
+          } >> "$GITHUB_OUTPUT"
+
+  publish-nightly:
+    needs: stamp
+    uses: ./.github/workflows/release.yml
+    with:
+      commit: ${{ github.sha }}
+      version: ${{ needs.stamp.outputs.version }}
+      channel: nightly
+      display_override: ${{ needs.stamp.outputs.display }}
+      tag_override: ${{ needs.stamp.outputs.tag }}
+      build_arch: true
+      build_rpm: true
+      build_deb: true
+      build_nix: true
+      publish_repositories: true
+    secrets: inherit
