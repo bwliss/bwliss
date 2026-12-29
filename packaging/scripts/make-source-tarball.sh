@@ -44,6 +44,8 @@ required_dirs=(
     configure-system
     bwliss-screenshot
     bwliss-files
+    bwliss-greeter
+    bwliss-wallpaper
     Bwliss-Shell
     kit
 )

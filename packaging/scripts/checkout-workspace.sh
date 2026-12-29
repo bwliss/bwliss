@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check out all 9 component repositories into the Bwliss umbrella workspace.
+# Check out all 11 component repositories into the Bwliss umbrella workspace.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -70,6 +70,8 @@ repos=(
     "configure-system:configure-system:main"
     "bwliss-screenshot:bwliss-screenshot:main"
     "bwliss-files:bwliss-files:main"
+    "bwliss-greeter:bwliss-greeter:main"
+    "bwliss-wallpaper:bwliss-wallpaper:main"
     "bwliss-shell:Bwliss-Shell:main"
     "kitwm:kit:main"
 )
