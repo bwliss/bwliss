@@ -337,13 +337,13 @@ jobs:
                 pacman-key --populate archlinuxarm
               fi
               pacman --disable-sandbox -Syu --noconfirm --needed \
-                base-devel rust cargo pkgconf make xz git cmake ninja \
+                base-devel rust cargo pkgconf make xz zstd git cmake ninja \
                 wayland wayland-protocols libxkbcommon pam mesa libdrm \
                 libinput seatd systemd-libs sdl3 vulkan-headers vulkan-icd-loader \
                 fontconfig dbus python
               useradd -m builder || true
               chown -R builder:builder /work
-              su builder -s /bin/bash -c "cd /work/build && makepkg --noconfirm --nocheck --nodeps"
+              su builder -s /bin/bash -c "cd /work/build && PKGEXT=.pkg.tar.zst makepkg --noconfirm --nocheck --nodeps"
             '
           ls -lh build/*-aarch64.pkg.tar.zst
       - uses: actions/upload-artifact@v7
