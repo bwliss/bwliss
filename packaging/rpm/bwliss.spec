@@ -139,6 +139,18 @@ Recommends:     ffmpeg
 %description -n bwliss-wallpaper
 Wayland layer-shell wallpaper daemon rendering GPU transitions in WGSL.
 
+%package -n bwliss-greeter
+Summary:        Animated greetd login screen for Bwliss and KitWM
+License:        MPL-2.0
+Requires:       kitwm = %{version}-%{release}
+Requires:       libatomical = %{version}-%{release}
+Requires:       libglint = %{version}-%{release}
+Requires:       libsystematics = %{version}-%{release}
+Recommends:     greetd
+
+%description -n bwliss-greeter
+Animated greetd login screen built with libglint and launched via KitWM.
+
 %prep
 %autosetup -n %{name}-%{version}
 
@@ -157,7 +169,7 @@ make \
 
 %install
 for target in install-libsystematics install-libatomical install-libglint install-kitwm \
-              install-bwliss-shell install-bwliss-files install-bwliss-screenshot install-bwliss-wallpaper install-configure-system; do
+              install-bwliss-shell install-bwliss-files install-bwliss-screenshot install-bwliss-wallpaper install-bwliss-greeter install-configure-system; do
     make \
         CARGO_OFFLINE=1 \
         SKIP_BUILD=1 \
@@ -251,6 +263,14 @@ bash scripts/gen-pkgconfig.sh \
 %files -n bwliss-wallpaper
 %{_bindir}/bwliss-wallpaper
 %license %{_datadir}/licenses/bwliss-wallpaper/*
+
+%files -n bwliss-greeter
+%{_bindir}/bwliss-greeter
+%{_bindir}/bwliss-greeter-session
+%dir %{_datadir}/bwliss/greetd
+%{_datadir}/bwliss/greetd/config.toml
+%{_datadir}/bwliss/greetd/kit-config.py
+%license %{_datadir}/licenses/bwliss-greeter/*
 
 %changelog
 * Tue Dec 29 2026 buwryy <hello@buwryy.net> - 0.1.0-1

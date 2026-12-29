@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH='/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin'
 
 DEFAULT_CHANNEL="${BWLISS_CHANNEL:-nightly}"
-DEFAULT_PACKAGES=(kitwm bwliss-shell bwliss-files bwliss-screenshot configure-system)
+DEFAULT_PACKAGES=(kitwm bwliss-shell bwliss-files bwliss-screenshot bwliss-wallpaper bwliss-greeter configure-system)
 REPO="bwliss/bwliss"
 PAGES_URL="${BWLISS_PAGES_URL:-https://bwliss.github.io/bwliss}"
 DL_BASE="https://github.com/${REPO}/releases/download"

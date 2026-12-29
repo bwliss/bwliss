@@ -9,6 +9,7 @@ pkgname=(
     'bwliss-files'
     'bwliss-screenshot'
     'bwliss-wallpaper'
+    'bwliss-greeter'
     'configure-system'
 )
 pkgver=0.1.0
@@ -166,4 +167,12 @@ package_bwliss-wallpaper() {
     license=('MIT')
     depends=('ffmpeg' 'gcc-libs' 'glibc' 'libglint' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
     _install_part install-bwliss-wallpaper
+}
+
+package_bwliss-greeter() {
+    pkgdesc='Animated greetd login screen for Bwliss and KitWM'
+    license=('MPL-2.0')
+    depends=('gcc-libs' 'glibc' 'kitwm' 'libatomical' 'libglint' 'libsystematics' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    optdepends=('greetd: login manager to launch bwliss-greeter-session')
+    _install_part install-bwliss-greeter
 }

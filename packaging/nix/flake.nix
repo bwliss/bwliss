@@ -156,7 +156,7 @@
                   DATADIR="$out/share" \
                   install
 
-                for bin in bwliss-shell bwliss-files bwliss-screenshot configure-system kitwm kit-picker; do
+                for bin in bwliss-shell bwliss-files bwliss-screenshot bwliss-wallpaper bwliss-greeter configure-system kitwm kit-picker; do
                   if [ -x "$out/bin/$bin" ]; then
                     wrapProgram "$out/bin/$bin" \
                       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:$out/lib/bwliss" \

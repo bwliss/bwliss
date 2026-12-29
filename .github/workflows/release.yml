@@ -835,6 +835,14 @@ jobs:
           COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
+          if [ "$CHANNEL" = "nightly" ]; then
+            NOTES="$RUNNER_TEMP/nightly-notes.md"
+            {
+              echo "$DISPLAY"
+              echo ""
+              echo "Automated nightly build from \`${COMMIT:0:7}\` (UTC)."
+            } > "$NOTES"
+          fi
           mkdir -p release-assets
           cp -f dist/Bwliss-Setup-*.AppImage release-assets/
           (cd release-assets && sha256sum * > SHA256SUMS.txt)

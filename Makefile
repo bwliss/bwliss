@@ -83,7 +83,7 @@ endef
         install install-libs install-shell install-kit install-cursors install-icon-theme install-desktop install-fonts \
         install-defaults install-wallpapers install-licenses \
         install-libsystematics install-libatomical install-libglint install-kitwm \
-        install-bwliss-shell install-bwliss-files install-bwliss-screenshot install-configure-system \
+        install-bwliss-shell install-bwliss-wallpaper install-bwliss-greeter install-bwliss-files install-bwliss-screenshot install-configure-system \
         install-portal uninstall-portal restart status clean help
 
 all: build
@@ -278,7 +278,11 @@ install-bwliss-wallpaper:
 
 install-bwliss-greeter:
 	$(call install_atomic,$(ROOT_OUT)/bwliss-greeter,$(DESTDIR)$(BINDIR)/bwliss-greeter,0755)
+	$(call install_atomic,$(ROOT_DIR)/bwliss-greeter/config/bwliss-greeter-session,$(DESTDIR)$(BINDIR)/bwliss-greeter-session,0755)
 	$(call install_atomic,$(ROOT_DIR)/bwliss-greeter/config/greetd.toml,$(DESTDIR)$(DATADIR)/bwliss/greetd/config.toml,0644)
+	$(call install_atomic,$(ROOT_DIR)/bwliss-greeter/config/kit-config.py,$(DESTDIR)$(DATADIR)/bwliss/greetd/kit-config.py,0644)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-greeter"
+	install -m 0644 "$(ROOT_DIR)/bwliss-greeter/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-greeter/LICENSE"
 
 install-bwliss-files:
 	$(call install_atomic,$(ROOT_OUT)/bwliss-files,$(DESTDIR)$(BINDIR)/bwliss-files,0755)

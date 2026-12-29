@@ -88,3 +88,10 @@ Recommends: mesa-vulkan-drivers, ffmpeg
 Description: Native Wayland wallpaper daemon with GPU transitions
  Wayland layer-shell wallpaper daemon rendering GPU transitions in WGSL for
  Bwliss and KitWM.
+
+Package: bwliss-greeter
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, kitwm (= ${binary:Version}), libatomical (= ${binary:Version}), libglint (= ${binary:Version}), libsystematics (= ${binary:Version}), libvulkan1
+Recommends: mesa-vulkan-drivers, greetd
+Description: Animated greetd login screen for Bwliss and KitWM
+ Animated greetd login screen built with libglint and launched via KitWM.

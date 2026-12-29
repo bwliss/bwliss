@@ -25,7 +25,7 @@ override_dh_auto_build:
 	$(MAKE) $(COMMON_MAKE_ARGS) build
 
 override_dh_auto_install:
-	for pkg in libsystematics libatomical libglint kitwm bwliss-shell bwliss-files bwliss-screenshot configure-system; do \
+	for pkg in libsystematics libatomical libglint kitwm bwliss-shell bwliss-files bwliss-screenshot bwliss-wallpaper bwliss-greeter configure-system; do \
 		$(MAKE) $(COMMON_MAKE_ARGS) SKIP_BUILD=1 DESTDIR=$(CURDIR)/debian/$$pkg install-$$pkg; \
 	done
 
