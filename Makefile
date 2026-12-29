@@ -248,15 +248,6 @@ install-bwliss-shell: install-wallpapers
 	$(call install_atomic,$(ROOT_OUT)/bwlissctl,$(DESTDIR)$(BINDIR)/bwlissctl,0755)
 	$(call install_atomic,$(ROOT_OUT)/libbwliss_shell.so,$(DESTDIR)$(LIBDIR)/libbwliss_shell.so,0755)
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-session,$(DESTDIR)$(BINDIR)/bwliss-session,0755)
-
-install-bwliss-wallpaper:
-	$(call install_atomic,$(ROOT_OUT)/bwliss-wallpaper,$(DESTDIR)$(BINDIR)/bwliss-wallpaper,0755)
-	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-wallpaper"
-	install -m 0644 "$(ROOT_DIR)/bwliss-wallpaper/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-wallpaper/LICENSE"
-
-install-bwliss-greeter:
-	$(call install_atomic,$(ROOT_OUT)/bwliss-greeter,$(DESTDIR)$(BINDIR)/bwliss-greeter,0755)
-	$(call install_atomic,$(ROOT_DIR)/bwliss-greeter/config/greetd.toml,$(DESTDIR)$(DATADIR)/bwliss/greetd/config.toml,0644)
 	install -d "$(DESTDIR)$(DATADIR)/wayland-sessions"
 	sed 's|@BINDIR@|$(BINDIR)|g' "$(ROOT_DIR)/packaging/share/bwliss.desktop" \
 		> "$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop"
@@ -279,6 +270,15 @@ install-bwliss-greeter:
 	@if [[ -f "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" ]]; then \
 		install -m 0644 "$(ROOT_DIR)/packaging/share/icons/Bwliss-MacTahoe-dark/AUTHORS" "$(DESTDIR)$(DATADIR)/licenses/bwliss-shell/AUTHORS-MacTahoe-icon-theme"; \
 	fi
+
+install-bwliss-wallpaper:
+	$(call install_atomic,$(ROOT_OUT)/bwliss-wallpaper,$(DESTDIR)$(BINDIR)/bwliss-wallpaper,0755)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-wallpaper"
+	install -m 0644 "$(ROOT_DIR)/bwliss-wallpaper/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-wallpaper/LICENSE"
+
+install-bwliss-greeter:
+	$(call install_atomic,$(ROOT_OUT)/bwliss-greeter,$(DESTDIR)$(BINDIR)/bwliss-greeter,0755)
+	$(call install_atomic,$(ROOT_DIR)/bwliss-greeter/config/greetd.toml,$(DESTDIR)$(DATADIR)/bwliss/greetd/config.toml,0644)
 
 install-bwliss-files:
 	$(call install_atomic,$(ROOT_OUT)/bwliss-files,$(DESTDIR)$(BINDIR)/bwliss-files,0755)
