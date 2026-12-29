@@ -31,7 +31,7 @@ outdir="${2:-dist}"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 prefix="bwliss-${version}"
 
-[[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-_][a-z0-9]+([.][a-z0-9]+)*)?$ ]] || {
+[[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([._-][a-z0-9]+([.][a-z0-9]+)*)?$ ]] || {
     echo "version must look like 0.1.0 or 0.1.0-preview.1, got: ${version}" >&2
     exit 2
 }
