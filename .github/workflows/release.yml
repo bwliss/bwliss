@@ -218,6 +218,9 @@ jobs:
     needs: validate
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    outputs:
+      lock_hash: ${{ steps.hashes.outputs.lock_hash }}
+      cache_month: ${{ steps.hashes.outputs.cache_month }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -234,6 +237,26 @@ jobs:
             --depth 1 \
             --token-env ORG_TOKEN
 
+      - name: Compute dependency cache keys
+        id: hashes
+        run: |
+          set -euo pipefail
+          lock_hash="$(sha256sum Cargo.lock kit/Cargo.lock kit/preload/kit-gtk-nocsd/Cargo.lock | sha256sum | cut -c1-16)"
+          cache_month="$(date -u '+%Y-%m')"
+          echo "lock_hash=$lock_hash" >> "$GITHUB_OUTPUT"
+          echo "cache_month=$cache_month" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo registry for vendoring
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+          key: vendor-cargo-${{ runner.os }}-${{ steps.hashes.outputs.lock_hash }}
+          restore-keys: |
+            vendor-cargo-${{ runner.os }}-
+
       - name: Install Rust toolchain for vendoring
         uses: dtolnay/rust-toolchain@stable
 
@@ -241,7 +264,7 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
-          XZ_OPT: "-1 -T0"
+          XZ_OPT: "-0 -T0"
         run: |
           set -euo pipefail
           bash packaging/scripts/make-source-tarball.sh "$VERSION" dist
@@ -280,6 +303,14 @@ jobs:
         with:
           name: source-tarball
           path: build
+      - name: Restore Cargo target cache
+        uses: actions/cache@v4
+        with:
+          path: .cargo-target
+          key: arch-x86_64-cargo-${{ needs.source-tarball.outputs.lock_hash }}-${{ github.run_id }}
+          restore-keys: |
+            arch-x86_64-cargo-${{ needs.source-tarball.outputs.lock_hash }}-
+            arch-x86_64-cargo-
       - name: Build Arch split packages
         env:
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
@@ -292,9 +323,11 @@ jobs:
             fontconfig dbus python
           cp packaging/arch/PKGBUILD build/PKGBUILD
           sed -i "s/^pkgver=.*/pkgver=$PKG_VERSION/" build/PKGBUILD
+          mkdir -p "$PWD/.cargo-target"
           useradd -m builder
           chown -R builder:builder "$PWD"
-          su builder -s /bin/bash -c "cd '$PWD/build' && makepkg --noconfirm --nocheck --nodeps"
+          su builder -s /bin/bash -c "cd '$PWD/build' && CARGO_TARGET_DIR='$PWD/.cargo-target' CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 makepkg --noconfirm --nocheck --nodeps"
+          rm -rf "$PWD/.cargo-target/release/incremental" "$PWD/.cargo-target/tmp"
           ls -lh build/*-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@v7
         with:
@@ -317,14 +350,33 @@ jobs:
         with:
           name: source-tarball
           path: build
+      - name: Cache ArchLinuxARM rootfs tarball
+        uses: actions/cache@v4
+        with:
+          path: .archarm-cache
+          key: archarm-rootfs-${{ needs.source-tarball.outputs.cache_month }}
+          restore-keys: |
+            archarm-rootfs-
+      - name: Restore Cargo target cache
+        uses: actions/cache@v4
+        with:
+          path: .cargo-target
+          key: arch-aarch64-cargo-${{ needs.source-tarball.outputs.lock_hash }}-${{ github.run_id }}
+          restore-keys: |
+            arch-aarch64-cargo-${{ needs.source-tarball.outputs.lock_hash }}-
+            arch-aarch64-cargo-
       - name: Build split packages in an ArchLinuxARM rootfs
         env:
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
         run: |
           set -euo pipefail
-          curl -fL --retry 3 -o /tmp/ArchLinuxARM-aarch64.tar.gz \
-            https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
-          docker import /tmp/ArchLinuxARM-aarch64.tar.gz bwliss-aarch64-arch
+          mkdir -p "$PWD/.archarm-cache" "$PWD/.cargo-target"
+          rootfs="$PWD/.archarm-cache/ArchLinuxARM-aarch64-latest.tar.gz"
+          if [[ ! -s "$rootfs" ]]; then
+            curl -fL --retry 3 -o "$rootfs" \
+              https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+          fi
+          docker import "$rootfs" bwliss-aarch64-arch
 
           cp packaging/arch/PKGBUILD build/PKGBUILD
           sed -i "s/^pkgver=.*/pkgver=$PKG_VERSION/" build/PKGBUILD
@@ -343,8 +395,9 @@ jobs:
                 fontconfig dbus python
               useradd -m builder || true
               chown -R builder:builder /work
-              su builder -s /bin/bash -c "cd /work/build && PKGEXT=.pkg.tar.zst makepkg --noconfirm --nocheck --nodeps"
+              su builder -s /bin/bash -c "cd /work/build && CARGO_TARGET_DIR=/work/.cargo-target CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 PKGEXT=.pkg.tar.zst makepkg --noconfirm --nocheck --nodeps"
             '
+          rm -rf "$PWD/.cargo-target/release/incremental" "$PWD/.cargo-target/tmp"
           ls -lh build/*-aarch64.pkg.tar.zst
       - uses: actions/upload-artifact@v7
         with:
@@ -387,6 +440,16 @@ jobs:
         with:
           name: source-tarball
           path: build
+      - name: Restore Cargo target and rustup caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-target
+            .rustup-cache
+          key: rpm-${{ matrix.distro }}-${{ matrix.arch }}-cargo-${{ needs.source-tarball.outputs.lock_hash }}-${{ github.run_id }}
+          restore-keys: |
+            rpm-${{ matrix.distro }}-${{ matrix.arch }}-cargo-${{ needs.source-tarball.outputs.lock_hash }}-
+            rpm-${{ matrix.distro }}-${{ matrix.arch }}-cargo-
       - name: Build RPM split packages
         env:
           PKG_VERSION: ${{ needs.validate.outputs.pkg_version }}
@@ -411,20 +474,28 @@ jobs:
           minor="$(rustc --version | awk '{print $2}' | cut -d. -f2)"
           if [ "${minor:-0}" -lt 100 ]; then
             export HOME=/root
-            export RUSTUP_HOME="$(mktemp -d)"
-            export CARGO_HOME="$(mktemp -d)"
+            export RUSTUP_HOME="$PWD/.rustup-cache/rustup"
+            export CARGO_HOME="$PWD/.rustup-cache/cargo"
             export RUSTUP_TOOLCHAIN=stable
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable
+            mkdir -p "$RUSTUP_HOME" "$CARGO_HOME"
+            if [ ! -x "$CARGO_HOME/bin/rustc" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable
+            fi
             export PATH="${CARGO_HOME}/bin:${PATH}"
           fi
           rustc --version
 
-          mkdir -p rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+          mkdir -p "$PWD/.cargo-target" rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
           cp "build/bwliss-$PKG_VERSION.tar.xz" rpmbuild/SOURCES/
           sed "s/^Version:.*/Version:        $PKG_VERSION/" packaging/rpm/bwliss.spec \
             > rpmbuild/SPECS/bwliss.spec
+          CARGO_TARGET_DIR="$PWD/.cargo-target" \
+          CARGO_INCREMENTAL=0 \
+          CARGO_PROFILE_RELEASE_DEBUG=0 \
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
           rpmbuild --define "_topdir $PWD/rpmbuild" -bb rpmbuild/SPECS/bwliss.spec
+          rm -rf "$PWD/.cargo-target/release/incremental" "$PWD/.cargo-target/tmp"
 
           mkdir -p build/rpms
           for rpm in "rpmbuild/RPMS/${{ matrix.arch }}/"*.rpm; do
@@ -467,6 +538,16 @@ jobs:
         with:
           name: source-tarball
           path: build
+      - name: Restore Cargo target and rustup caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-target
+            .rustup-cache
+          key: deb-${{ matrix.distro }}-${{ matrix.arch }}-cargo-${{ needs.source-tarball.outputs.lock_hash }}-${{ github.run_id }}
+          restore-keys: |
+            deb-${{ matrix.distro }}-${{ matrix.arch }}-cargo-${{ needs.source-tarball.outputs.lock_hash }}-
+            deb-${{ matrix.distro }}-${{ matrix.arch }}-cargo-
       - name: Build Debian split packages
         env:
           VERSION: ${{ needs.validate.outputs.version }}
@@ -482,19 +563,31 @@ jobs:
             libgbm-dev libdrm-dev libinput-dev libseat-dev libudev-dev \
             libsdl3-dev libvulkan-dev
           export HOME=/root
-          export RUSTUP_HOME="$(mktemp -d)"
-          export CARGO_HOME="$(mktemp -d)"
+          export RUSTUP_HOME="$PWD/.rustup-cache/rustup"
+          export CARGO_HOME="$PWD/.rustup-cache/cargo"
           export RUSTUP_TOOLCHAIN=stable
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-            | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable
+          mkdir -p "$RUSTUP_HOME" "$CARGO_HOME" "$PWD/.cargo-target"
+          if [ ! -x "$CARGO_HOME/bin/rustc" ]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable
+          fi
           export PATH="${CARGO_HOME}/bin:${PATH}"
+          target_dir="$PWD/.cargo-target"
           work="$(mktemp -d)"
           tar -C "$work" -xf "build/bwliss-$VERSION.tar.xz"
           src="$work/bwliss-$VERSION"
           cp -a packaging/debian "$src/debian"
           chmod +x "$src/debian/rules"
           sed -i "1s/.*/bwliss ($VERSION-1) unstable; urgency=medium/" "$src/debian/changelog"
-          (cd "$src" && dpkg-buildpackage -us -uc -b -jauto)
+          (
+            cd "$src"
+            CARGO_TARGET_DIR="$target_dir" \
+            CARGO_INCREMENTAL=0 \
+            CARGO_PROFILE_RELEASE_DEBUG=0 \
+            CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+            dpkg-buildpackage -us -uc -b -jauto
+          )
+          rm -rf "$target_dir/release/incremental" "$target_dir/tmp"
           for deb in "$work/"*_"${DEB_ARCH}.deb"; do
             base="$(basename "$deb")"
             cp "$deb" "build/${DISTRO}-${base}"
@@ -521,6 +614,16 @@ jobs:
           name: source-tarball
           path: build
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .cargo-target
+          key: installer-${{ matrix.arch }}-cargo-${{ needs.source-tarball.outputs.lock_hash }}-${{ github.run_id }}
+          restore-keys: |
+            installer-${{ matrix.arch }}-cargo-${{ needs.source-tarball.outputs.lock_hash }}-
+            installer-${{ matrix.arch }}-cargo-
       - name: Install SDL3 build and smoke test dependencies
         run: |
           sudo apt-get update
@@ -533,6 +636,9 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
           GH_TOKEN: ${{ github.token }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/.cargo-target
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
         run: |
           set -euo pipefail
           tar -xf "build/bwliss-$VERSION.tar.xz"
@@ -576,6 +682,7 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
       - name: Build the Nix closure and cache
         env:
           VERSION: ${{ needs.validate.outputs.version }}
