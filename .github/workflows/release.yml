@@ -238,7 +238,7 @@ jobs:
           sed -i "s/^pkgver=.*/pkgver=$PKG_VERSION/" build/PKGBUILD
           useradd -m builder
           chown -R builder:builder "$PWD"
-          su builder -s /bin/bash -c "cd '$PWD/build' && makepkg --noconfirm --nocheck"
+          su builder -s /bin/bash -c "cd '$PWD/build' && makepkg --noconfirm --nocheck --nodeps"
           ls -lh "build/bwliss-$PKG_VERSION-1-x86_64.pkg.tar.zst"
       - uses: actions/upload-artifact@v7
         with:
@@ -287,7 +287,7 @@ jobs:
                 fontconfig dbus python
               useradd -m builder || true
               chown -R builder:builder /work
-              su builder -s /bin/bash -c "cd /work/build && makepkg --noconfirm --nocheck"
+              su builder -s /bin/bash -c "cd /work/build && makepkg --noconfirm --nocheck --nodeps"
               su builder -s /bin/bash -c "cd /work/build && makepkg --packagelist" | tail -n 1 > /work/build/pkg-path.txt
             '
 
