@@ -60,9 +60,9 @@ KIT_CARGO     = cd "$(dir $(KIT_MANIFEST))" && CARGO_TARGET_DIR="$(KIT_TARGET)" 
 PRELOAD_CARGO = cd "$(dir $(PRELOAD_MANIFEST))" && CARGO_TARGET_DIR="$(PRELOAD_TARGET)" $(CARGO)
 
 SHARED_LIBS := atomical glint systematics
-SHELL_PKGS  := glint configure-system bwliss-screenshot bwliss-files bwliss-shell
+SHELL_PKGS  := glint configure-system bwliss-screenshot bwliss-files bwliss-wallpaper bwliss-shell
 
-SUBREPOS := . libatomical libglint bwliss-core libsystematics configure-system bwliss-screenshot bwliss-files Bwliss-Shell kit
+SUBREPOS := . libatomical libglint bwliss-core libsystematics configure-system bwliss-screenshot bwliss-files bwliss-wallpaper Bwliss-Shell kit
 
 define install_atomic
 	@if [[ ! -f "$(2)" ]] || ! cmp -s "$(1)" "$(2)"; then \
@@ -248,6 +248,15 @@ install-bwliss-shell: install-wallpapers
 	$(call install_atomic,$(ROOT_OUT)/bwlissctl,$(DESTDIR)$(BINDIR)/bwlissctl,0755)
 	$(call install_atomic,$(ROOT_OUT)/libbwliss_shell.so,$(DESTDIR)$(LIBDIR)/libbwliss_shell.so,0755)
 	$(call install_atomic,$(ROOT_DIR)/packaging/share/bwliss-session,$(DESTDIR)$(BINDIR)/bwliss-session,0755)
+
+install-bwliss-wallpaper:
+	$(call install_atomic,$(ROOT_OUT)/bwliss-wallpaper,$(DESTDIR)$(BINDIR)/bwliss-wallpaper,0755)
+	install -d "$(DESTDIR)$(DATADIR)/licenses/bwliss-wallpaper"
+	install -m 0644 "$(ROOT_DIR)/bwliss-wallpaper/LICENSE" "$(DESTDIR)$(DATADIR)/licenses/bwliss-wallpaper/LICENSE"
+
+install-bwliss-greeter:
+	$(call install_atomic,$(ROOT_OUT)/bwliss-greeter,$(DESTDIR)$(BINDIR)/bwliss-greeter,0755)
+	$(call install_atomic,$(ROOT_DIR)/bwliss-greeter/config/greetd.toml,$(DESTDIR)$(DATADIR)/bwliss/greetd/config.toml,0644)
 	install -d "$(DESTDIR)$(DATADIR)/wayland-sessions"
 	sed 's|@BINDIR@|$(BINDIR)|g' "$(ROOT_DIR)/packaging/share/bwliss.desktop" \
 		> "$(DESTDIR)$(DATADIR)/wayland-sessions/bwliss.desktop"

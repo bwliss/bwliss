@@ -8,6 +8,7 @@ pkgname=(
     'bwliss-shell'
     'bwliss-files'
     'bwliss-screenshot'
+    'bwliss-wallpaper'
     'configure-system'
 )
 pkgver=0.1.0
@@ -120,6 +121,7 @@ package_bwliss-shell() {
     pkgdesc='Bwliss native Wayland shell, session, wallpapers, and portal metadata'
     license=('MPL-2.0' 'GPL-3.0-or-later')
     depends=(
+        'bwliss-wallpaper'
         'dbus'
         'fontconfig'
         'gcc-libs'
@@ -155,6 +157,13 @@ package_bwliss-screenshot() {
 package_configure-system() {
     pkgdesc='Bwliss system settings application and default configuration'
     license=('MPL-2.0')
-    depends=('gcc-libs' 'glibc' 'libglint' 'libsystematics' 'python' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    depends=('bwliss-wallpaper' 'gcc-libs' 'glibc' 'libglint' 'libsystematics' 'python' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
     _install_part install-configure-system
+}
+
+package_bwliss-wallpaper() {
+    pkgdesc='Native Wayland wallpaper daemon with GPU transitions for Bwliss and KitWM'
+    license=('MIT')
+    depends=('ffmpeg' 'gcc-libs' 'glibc' 'libglint' 'vulkan-driver' 'vulkan-icd-loader' 'wayland')
+    _install_part install-bwliss-wallpaper
 }

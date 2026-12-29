@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/bwliss-icon.svg" width="128" alt=""></p>
+<p align="center"><img src="docs/releases/assets/bwliss-icon.svg" width="128" alt=""></p>
 <h1 align="center">Bwliss</h1>
 <p align="center">A blazingly fast, yet beautiful desktop for KitWM.</p>
 
@@ -9,10 +9,10 @@
       <img alt="Version" src="https://shieldcn.dev/badge/version-v0.1.0.svg?variant=secondary&size=sm&mode=light&logo=git">
     </picture>
   </a>
-  <a href="https://github.com/bwliss/bwliss/actions/workflows/ci.yml">
+  <a href="https://github.com/bwliss/bwliss/actions/workflows/nightly.yml">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/bwliss/bwliss/ci.svg?workflow=ci.yml&branch=main&variant=secondary&size=sm&mode=dark">
-      <img alt="GitHub Actions CI" src="https://shieldcn.dev/github/bwliss/bwliss/ci.svg?workflow=ci.yml&branch=main&variant=secondary&size=sm&mode=light">
+      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/bwliss/bwliss/ci.svg?workflow=nightly.yml&branch=main&variant=secondary&size=sm&mode=dark">
+      <img alt="Nightly Releases" src="https://shieldcn.dev/github/bwliss/bwliss/ci.svg?workflow=nightly.yml&branch=main&variant=secondary&size=sm&mode=light">
     </picture>
   </a>
   <a href="#licenses">

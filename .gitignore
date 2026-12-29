@@ -13,6 +13,8 @@ configure-system/
 bwliss-core/
 bwliss-files/
 bwliss-screenshot/
+bwliss-greeter/
+bwliss-wallpaper/
 libsystematics/
 # Local work state
 .bwliss-work/

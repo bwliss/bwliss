@@ -298,6 +298,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "bwliss-greeter"
+version = "0.1.0"
+dependencies = [
+ "atomical",
+ "calloop",
+ "calloop-wayland-source",
+ "configure-system",
+ "glint",
+ "image",
+ "libc",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "smithay-client-toolkit",
+ "wayland-client",
+]
+
+[[package]]
 name = "bwliss-screenshot"
 version = "0.1.0"
 dependencies = [
@@ -331,6 +349,7 @@ dependencies = [
  "bitflags 2.13.2",
  "bwliss-core",
  "bwliss-screenshot",
+ "bwliss-wallpaper",
  "bytemuck",
  "calloop",
  "calloop-wayland-source",
@@ -357,6 +376,26 @@ dependencies = [
  "wayland-scanner",
  "wgpu",
  "zbus",
+]
+
+[[package]]
+name = "bwliss-wallpaper"
+version = "0.1.0"
+dependencies = [
+ "atomical",
+ "bytemuck",
+ "calloop",
+ "calloop-wayland-source",
+ "glint",
+ "image",
+ "libc",
+ "pollster",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "wgpu",
 ]
 
 [[package]]
